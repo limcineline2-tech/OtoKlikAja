@@ -1,0 +1,209 @@
+{
+  "entities": {
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Data armada mobil rental yang tersedia untuk disewa oleh pelanggan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "brand": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "category": { "type": "string", "enum": ["MPV", "SUV", "Sedan EV", "Hatchback", "Eksekutif", "Matic", "Maxi Skuter", "Motor Listrik", "Sport"] },
+        "city": { "type": "string", "enum": ["Jakarta", "Bandung", "Bali", "Surabaya"] },
+        "transmission": { "type": "string", "enum": ["Otomatis", "Manual"] },
+        "seats": { "type": "integer" },
+        "luggage": { "type": "integer" },
+        "fuel": { "type": "string", "enum": ["Bensin", "Hybrid", "Listrik", "Diesel"] },
+        "year": { "type": "integer" },
+        "plateNumber": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "dailyRate": { "type": "number" },
+        "driverFeePerDay": { "type": "number" },
+        "status": { "type": "string", "enum": ["available", "rented", "maintenance"] },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "imageUrls": { "type": "array", "maxItems": 4 },
+        "description": { "type": "string", "maxLength": 400 },
+        "features": { "type": "array" },
+        "rating": { "type": "number" },
+        "totalTrips": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "name", "brand", "category", "city", "transmission",
+        "seats", "luggage", "fuel", "year", "plateNumber", "dailyRate",
+        "driverFeePerDay", "status", "imageUrl", "description", "features",
+        "rating", "totalTrips", "createdAt", "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pribadi pelanggan dengan isolasi PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "city": { "type": "string", "maxLength": 50 },
+        "role": { "type": "string", "enum": ["customer", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "phone", "city", "role", "createdAt", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Transaksi pemesanan rental mobil beserta pembayaran instan dan status perjalanan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingCode": { "type": "string", "minLength": 6, "maxLength": 20, "pattern": "^[A-Z0-9\\-]+$" },
+        "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "customerEmail": { "type": "string", "format": "email", "maxLength": 150 },
+        "customerPhone": { "type": "string", "minLength": 8, "maxLength": 24 },
+        "vehicleId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicleName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "vehiclePlate": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "vehicleImage": { "type": "string", "maxLength": 500 },
+        "city": { "type": "string", "enum": ["Jakarta", "Bandung", "Bali", "Surabaya"] },
+        "pickupLocation": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "dropoffLocation": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "startDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "endDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "days": { "type": "integer" },
+        "withDriver": { "type": "boolean" },
+        "driverName": { "type": "string", "maxLength": 80 },
+        "driverPhone": { "type": "string", "maxLength": 24 },
+        "basePrice": { "type": "number" },
+        "driverFee": { "type": "number" },
+        "insuranceFee": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["QRIS", "VA_BCA", "VA_MANDIRI", "VA_BNI", "EWALLET", "CARD"] },
+        "paymentStatus": { "type": "string", "enum": ["paid", "pending", "refunded"] },
+        "paymentRef": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["confirmed", "en_route", "active", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "bookingCode", "customerId", "customerName", "customerEmail", "customerPhone",
+        "vehicleId", "vehicleName", "vehiclePlate", "vehicleImage", "city",
+        "pickupLocation", "dropoffLocation", "startDate", "endDate", "days", "withDriver",
+        "driverName", "driverPhone", "basePrice", "driverFee", "insuranceFee", "totalAmount",
+        "paymentMethod", "paymentStatus", "paymentRef", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "DriverLocation": {
+      "title": "DriverLocation",
+      "description": "Koordinat pelacakan pengemudi secara real-time untuk pesanan aktif.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingCode": { "type": "string", "maxLength": 20 },
+        "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverName": { "type": "string", "maxLength": 80 },
+        "driverPhone": { "type": "string", "maxLength": 24 },
+        "vehicleName": { "type": "string", "maxLength": 80 },
+        "vehiclePlate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["menuju_lokasi", "tiba", "dalam_perjalanan", "selesai"] },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "pickupLat": { "type": "number" },
+        "pickupLng": { "type": "number" },
+        "destLat": { "type": "number" },
+        "destLng": { "type": "number" },
+        "heading": { "type": "number" },
+        "speedKmh": { "type": "number" },
+        "etaMinutes": { "type": "integer" },
+        "stepIndex": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "bookingId", "bookingCode", "customerId", "driverName", "driverPhone",
+        "vehicleName", "vehiclePlate", "status", "lat", "lng", "pickupLat", "pickupLng",
+        "destLat", "destLng", "heading", "speedKmh", "etaMinutes", "stepIndex", "updatedAt"
+      ]
+    },
+    "WhatsappLog": {
+      "title": "WhatsappLog",
+      "description": "Catatan pengiriman notifikasi konfirmasi WhatsApp untuk pesanan pelanggan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingCode": { "type": "string", "maxLength": 20 },
+        "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientName": { "type": "string", "maxLength": 100 },
+        "recipientPhone": { "type": "string", "maxLength": 24 },
+        "messageType": { "type": "string", "enum": ["booking_confirmed", "driver_assigned", "driver_arriving", "trip_completed", "payment_receipt"] },
+        "messageBody": { "type": "string", "minLength": 5, "maxLength": 1200 },
+        "deliveryStatus": { "type": "string", "enum": ["sent", "queued", "opened"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "bookingId", "bookingCode", "customerId", "recipientName",
+        "recipientPhone", "messageType", "messageBody", "deliveryStatus", "createdAt"
+      ]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Pengeluaran operasional armada untuk laporan keuangan laba rugi otomatis.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "category": { "type": "string", "enum": ["BBM", "Servis", "Asuransi", "Gaji Supir", "Perawatan", "Lainnya"] },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "vehicleId": { "type": "string", "maxLength": 128 },
+        "vehicleName": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "amount", "date", "vehicleId", "vehicleName", "notes", "createdBy", "createdAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Daftar UID administrator terverifikasi.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/Vehicle" },
+      "description": "Katalog armada publik (tanpa PII); mutasi hanya oleh admin."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil pengguna pribadi; akses dibatasi hanya pemilik atau admin."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Penanda hak akses admin."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Pesanan rental mobil; baca/tulis dibatasi pemilik pesanan atau admin."
+    },
+    "/driver_locations/{bookingId}": {
+      "schema": { "$ref": "#/entities/DriverLocation" },
+      "description": "Posisi GPS pengemudi real-time untuk pesanan terkait."
+    },
+    "/whatsapp_logs/{logId}": {
+      "schema": { "$ref": "#/entities/WhatsappLog" },
+      "description": "Riwayat notifikasi konfirmasi WhatsApp per pesanan."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Catatan pengeluaran operasional armada untuk laporan keuangan admin."
+    }
+  }
+}

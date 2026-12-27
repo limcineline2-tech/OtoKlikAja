@@ -1,0 +1,202 @@
+import { Timestamp } from 'firebase/firestore';
+
+export type VehicleCategory =
+  | 'MPV'
+  | 'SUV'
+  | 'Sedan EV'
+  | 'Hatchback'
+  | 'Eksekutif'
+  | 'Matic'
+  | 'Maxi Skuter'
+  | 'Motor Listrik'
+  | 'Sport';
+export type CityOption = 'Jakarta' | 'Bandung' | 'Bali' | 'Surabaya';
+export type TransmissionType = 'Otomatis' | 'Manual';
+export type FuelType = 'Bensin' | 'Hybrid' | 'Listrik' | 'Diesel';
+export type VehicleStatus = 'available' | 'rented' | 'maintenance';
+export type PaymentMethod = 'QRIS' | 'VA_BCA' | 'VA_MANDIRI' | 'VA_BNI' | 'EWALLET' | 'CARD';
+export type PaymentStatus = 'paid' | 'pending' | 'refunded';
+export type BookingStatus = 'confirmed' | 'en_route' | 'active' | 'completed' | 'cancelled';
+export type DriverTrackStatus = 'menuju_lokasi' | 'tiba' | 'dalam_perjalanan' | 'selesai';
+export type WhatsappMessageType =
+  | 'booking_confirmed'
+  | 'driver_assigned'
+  | 'driver_arriving'
+  | 'trip_completed'
+  | 'payment_receipt';
+export type ExpenseCategory = 'BBM' | 'Servis' | 'Asuransi' | 'Gaji Supir' | 'Perawatan' | 'Lainnya';
+
+export const ID_PATTERN = /^[a-zA-Z0-9_\-]+$/;
+export const BOOKING_CODE_PATTERN = /^[A-Z0-9\-]+$/;
+
+export interface Vehicle {
+  id: string;
+  name: string;
+  brand: string;
+  category: VehicleCategory;
+  city: CityOption;
+  transmission: TransmissionType;
+  seats: number;
+  luggage: number;
+  fuel: FuelType;
+  year: number;
+  plateNumber: string;
+  dailyRate: number;
+  driverFeePerDay: number;
+  status: VehicleStatus;
+  imageUrl: string;
+  imageUrls?: string[];
+  description: string;
+  features: string[];
+  rating: number;
+  totalTrips: number;
+  createdAt?: Timestamp | string;
+  updatedAt?: Timestamp | string;
+}
+
+export interface UserProfile {
+  uid: string;
+  displayName: string;
+  email: string;
+  phone: string;
+  city: string;
+  role: 'customer' | 'admin';
+  createdAt?: Timestamp | string;
+  updatedAt?: Timestamp | string;
+}
+
+export interface Booking {
+  id: string;
+  bookingCode: string;
+  customerId: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  vehicleId: string;
+  vehicleName: string;
+  vehiclePlate: string;
+  vehicleImage: string;
+  city: CityOption;
+  pickupLocation: string;
+  dropoffLocation: string;
+  startDate: string;
+  endDate: string;
+  days: number;
+  withDriver: boolean;
+  driverName: string;
+  driverPhone: string;
+  basePrice: number;
+  driverFee: number;
+  insuranceFee: number;
+  totalAmount: number;
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  paymentRef: string;
+  status: BookingStatus;
+  createdAt?: Timestamp | string;
+  updatedAt?: Timestamp | string;
+}
+
+export interface DriverLocation {
+  bookingId: string;
+  bookingCode: string;
+  customerId: string;
+  driverName: string;
+  driverPhone: string;
+  vehicleName: string;
+  vehiclePlate: string;
+  status: DriverTrackStatus;
+  lat: number;
+  lng: number;
+  pickupLat: number;
+  pickupLng: number;
+  destLat: number;
+  destLng: number;
+  heading: number;
+  speedKmh: number;
+  etaMinutes: number;
+  stepIndex: number;
+  updatedAt?: Timestamp | string;
+}
+
+export interface WhatsappLog {
+  id: string;
+  bookingId: string;
+  bookingCode: string;
+  customerId: string;
+  recipientName: string;
+  recipientPhone: string;
+  messageType: WhatsappMessageType;
+  messageBody: string;
+  deliveryStatus: 'sent' | 'queued' | 'opened';
+  createdAt?: Timestamp | string;
+}
+
+export interface Expense {
+  id: string;
+  title: string;
+  category: ExpenseCategory;
+  amount: number;
+  date: string;
+  vehicleId: string;
+  vehicleName: string;
+  notes: string;
+  createdBy: string;
+  createdAt?: Timestamp | string;
+}
+
+export const CAR_CATEGORIES: VehicleCategory[] = [
+  'MPV',
+  'SUV',
+  'Sedan EV',
+  'Hatchback',
+  'Eksekutif',
+];
+
+export const MOTORCYCLE_CATEGORIES: VehicleCategory[] = [
+  'Matic',
+  'Maxi Skuter',
+  'Motor Listrik',
+  'Sport',
+];
+
+export const VEHICLE_CATEGORIES: VehicleCategory[] = [
+  ...CAR_CATEGORIES,
+  ...MOTORCYCLE_CATEGORIES,
+];
+
+export function isMotorcycleCategory(category: VehicleCategory): boolean {
+  return MOTORCYCLE_CATEGORIES.includes(category);
+}
+
+export const CITIES: CityOption[] = ['Jakarta', 'Bandung', 'Bali', 'Surabaya'];
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, { label: string; desc: string }> = {
+  QRIS: { label: 'QRIS Instan', desc: 'Scan via BCA, GoPay, OVO, Dana' },
+  VA_BCA: { label: 'Virtual Account BCA', desc: 'Verifikasi otomatis 24 jam' },
+  VA_MANDIRI: { label: 'Virtual Account Mandiri', desc: 'Livin’ by Mandiri instan' },
+  VA_BNI: { label: 'Virtual Account BNI', desc: 'Konfirmasi otomatis real-time' },
+  EWALLET: { label: 'E-Wallet (GoPay / OVO)', desc: 'Langsung terbayar tanpa biaya admin' },
+  CARD: { label: 'Kartu Kredit / Debit', desc: 'Visa, Mastercard, JCB aman' },
+};
+
+export const STATUS_LABELS: Record<BookingStatus, { label: string; className: string }> = {
+  confirmed: { label: 'Dikonfirmasi', className: 'text-teal-800' },
+  en_route: { label: 'Supir Menuju', className: 'text-amber-800' },
+  active: { label: 'Berlangsung', className: 'text-sky-800' },
+  completed: { label: 'Selesai', className: 'text-slate-700' },
+  cancelled: { label: 'Dibatalkan', className: 'text-red-700' },
+};
+
+export const VEHICLE_STATUS_LABELS: Record<VehicleStatus, { label: string; className: string }> = {
+  available: { label: 'Tersedia', className: 'text-teal-700' },
+  rented: { label: 'Disewa', className: 'text-amber-700' },
+  maintenance: { label: 'Servis', className: 'text-red-700' },
+};
+
+export const DRIVER_STATUS_LABELS: Record<DriverTrackStatus, string> = {
+  menuju_lokasi: 'Menuju titik jemput',
+  tiba: 'Tiba di lokasi jemput',
+  dalam_perjalanan: 'Dalam perjalanan',
+  selesai: 'Perjalanan selesai',
+};

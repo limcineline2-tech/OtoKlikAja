@@ -1,0 +1,450 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Hardened Primitives
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email.lower() == 'limcineline2@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    // ---------------------------------------------------------
+    // Entity Validation Blueprints (No existing()/diff() inside)
+    // ---------------------------------------------------------
+    function isValidVehicle(data) {
+      return data.id is string && isValidId(data.id)
+        && isNonEmptyString(data.name, 2, 80)
+        && isNonEmptyString(data.brand, 2, 40)
+        && data.category in ['MPV', 'SUV', 'Sedan EV', 'Hatchback', 'Eksekutif', 'Matic', 'Maxi Skuter', 'Motor Listrik', 'Sport']
+        && data.city in ['Jakarta', 'Bandung', 'Bali', 'Surabaya']
+        && data.transmission in ['Otomatis', 'Manual']
+        && data.seats is int && data.seats >= 1 && data.seats <= 16
+        && data.luggage is int && data.luggage >= 0 && data.luggage <= 20
+        && data.fuel in ['Bensin', 'Hybrid', 'Listrik', 'Diesel']
+        && data.year is int && data.year >= 2015 && data.year <= 2030
+        && isNonEmptyString(data.plateNumber, 3, 20)
+        && data.dailyRate is number && data.dailyRate > 0 && data.dailyRate <= 100000000
+        && data.driverFeePerDay is number && data.driverFeePerDay >= 0 && data.driverFeePerDay <= 20000000
+        && data.status in ['available', 'rented', 'maintenance']
+        && isOptionalString(data.imageUrl, 500)
+        && (!('imageUrls' in data) || (
+          data.imageUrls is list
+          && data.imageUrls.size() <= 4
+          && (data.imageUrls.size() == 0 || (data.imageUrls[0] is string && data.imageUrls[0].size() <= 500))
+          && (data.imageUrls.size() < 2 || (data.imageUrls[1] is string && data.imageUrls[1].size() <= 500))
+          && (data.imageUrls.size() < 3 || (data.imageUrls[2] is string && data.imageUrls[2].size() <= 500))
+          && (data.imageUrls.size() < 4 || (data.imageUrls[3] is string && data.imageUrls[3].size() <= 500))
+        ))
+        && isOptionalString(data.description, 400)
+        && data.features is list && data.features.size() <= 10
+        && (data.features.size() == 0 || (data.features[0] is string && data.features[0].size() <= 60))
+        && data.rating is number && data.rating >= 0 && data.rating <= 5
+        && data.totalTrips is int && data.totalTrips >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.uid is string && isValidId(data.uid)
+        && isNonEmptyString(data.displayName, 1, 100)
+        && isNonEmptyString(data.email, 3, 150)
+        && isOptionalString(data.phone, 24)
+        && isOptionalString(data.city, 50)
+        && data.role in ['customer', 'admin']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.id is string && isValidId(data.id)
+        && isNonEmptyString(data.bookingCode, 6, 20) && data.bookingCode.matches('^[A-Z0-9\\-]+$')
+        && data.customerId is string && isValidId(data.customerId)
+        && isNonEmptyString(data.customerName, 1, 100)
+        && isNonEmptyString(data.customerEmail, 3, 150)
+        && isNonEmptyString(data.customerPhone, 8, 24)
+        && data.vehicleId is string && isValidId(data.vehicleId)
+        && isNonEmptyString(data.vehicleName, 2, 80)
+        && isNonEmptyString(data.vehiclePlate, 3, 20)
+        && isOptionalString(data.vehicleImage, 500)
+        && data.city in ['Jakarta', 'Bandung', 'Bali', 'Surabaya']
+        && isNonEmptyString(data.pickupLocation, 3, 200)
+        && isNonEmptyString(data.dropoffLocation, 3, 200)
+        && isNonEmptyString(data.startDate, 10, 10)
+        && isNonEmptyString(data.endDate, 10, 10)
+        && data.days is int && data.days >= 1 && data.days <= 365
+        && data.withDriver is bool
+        && isOptionalString(data.driverName, 80)
+        && isOptionalString(data.driverPhone, 24)
+        && data.basePrice is number && data.basePrice >= 0
+        && data.driverFee is number && data.driverFee >= 0
+        && data.insuranceFee is number && data.insuranceFee >= 0
+        && data.totalAmount is number && data.totalAmount > 0 && data.totalAmount <= 500000000
+        && data.paymentMethod in ['QRIS', 'VA_BCA', 'VA_MANDIRI', 'VA_BNI', 'EWALLET', 'CARD']
+        && data.paymentStatus in ['paid', 'pending', 'refunded']
+        && isNonEmptyString(data.paymentRef, 3, 64)
+        && data.status in ['confirmed', 'en_route', 'active', 'completed', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDriverLocation(data) {
+      return data.bookingId is string && isValidId(data.bookingId)
+        && isNonEmptyString(data.bookingCode, 6, 20)
+        && data.customerId is string && isValidId(data.customerId)
+        && isOptionalString(data.driverName, 80)
+        && isOptionalString(data.driverPhone, 24)
+        && isOptionalString(data.vehicleName, 80)
+        && isOptionalString(data.vehiclePlate, 20)
+        && data.status in ['menuju_lokasi', 'tiba', 'dalam_perjalanan', 'selesai']
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.pickupLat is number && data.pickupLat >= -90 && data.pickupLat <= 90
+        && data.pickupLng is number && data.pickupLng >= -180 && data.pickupLng <= 180
+        && data.destLat is number && data.destLat >= -90 && data.destLat <= 90
+        && data.destLng is number && data.destLng >= -180 && data.destLng <= 180
+        && data.heading is number && data.heading >= 0 && data.heading <= 360
+        && data.speedKmh is number && data.speedKmh >= 0 && data.speedKmh <= 250
+        && data.etaMinutes is int && data.etaMinutes >= 0 && data.etaMinutes <= 1440
+        && data.stepIndex is int && data.stepIndex >= 0 && data.stepIndex <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWhatsappLog(data) {
+      return data.id is string && isValidId(data.id)
+        && data.bookingId is string && isValidId(data.bookingId)
+        && isNonEmptyString(data.bookingCode, 6, 20)
+        && data.customerId is string && isValidId(data.customerId)
+        && isNonEmptyString(data.recipientName, 1, 100)
+        && isNonEmptyString(data.recipientPhone, 8, 24)
+        && data.messageType in ['booking_confirmed', 'driver_assigned', 'driver_arriving', 'trip_completed', 'payment_receipt']
+        && isNonEmptyString(data.messageBody, 5, 1200)
+        && data.deliveryStatus in ['sent', 'queued', 'opened']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.id is string && isValidId(data.id)
+        && isNonEmptyString(data.title, 2, 100)
+        && data.category in ['BBM', 'Servis', 'Asuransi', 'Gaji Supir', 'Perawatan', 'Lainnya']
+        && data.amount is number && data.amount > 0 && data.amount <= 500000000
+        && isNonEmptyString(data.date, 10, 10)
+        && isOptionalString(data.vehicleId, 128)
+        && isOptionalString(data.vehicleName, 80)
+        && isOptionalString(data.notes, 300)
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminMarker(data) {
+      return data.uid is string && isValidId(data.uid)
+        && isNonEmptyString(data.email, 3, 150)
+        && data.createdAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // 1. Vehicles Catalog (Public Read, Admin Write)
+    // ---------------------------------------------------------
+    match /vehicles/{vehicleId} {
+      allow get: if isValidId(vehicleId);
+      allow list: if true;
+
+      allow create: if isAdmin()
+        && isValidId(vehicleId)
+        && incoming().keys().hasAll([
+          'id', 'name', 'brand', 'category', 'city', 'transmission',
+          'seats', 'luggage', 'fuel', 'year', 'plateNumber', 'dailyRate',
+          'driverFeePerDay', 'status', 'imageUrl', 'description', 'features',
+          'rating', 'totalTrips', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'id', 'name', 'brand', 'category', 'city', 'transmission',
+          'seats', 'luggage', 'fuel', 'year', 'plateNumber', 'dailyRate',
+          'driverFeePerDay', 'status', 'imageUrl', 'imageUrls', 'description',
+          'features', 'rating', 'totalTrips', 'createdAt', 'updatedAt'
+        ])
+        && isValidVehicle(incoming())
+        && incoming().id == vehicleId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(vehicleId)
+        && isValidVehicle(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'brand', 'category', 'city', 'transmission',
+          'seats', 'luggage', 'fuel', 'year', 'plateNumber', 'dailyRate',
+          'driverFeePerDay', 'status', 'imageUrl', 'imageUrls', 'description',
+          'features', 'rating', 'totalTrips', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(vehicleId);
+    }
+
+    // ---------------------------------------------------------
+    // 2. Users (PII Isolated: Owner or Admin Only)
+    // ---------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && incoming().keys().hasAll(['uid', 'displayName', 'email', 'phone', 'city', 'role', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'city', 'role', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().email == request.auth.token.email
+        && (incoming().role == 'customer' || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phone', 'city', 'role', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'city', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // ---------------------------------------------------------
+    // 3. Admins (Admin Only)
+    // ---------------------------------------------------------
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(adminId)
+        && incoming().keys().hasAll(['uid', 'email', 'createdAt'])
+        && incoming().keys().hasOnly(['uid', 'email', 'createdAt'])
+        && isValidAdminMarker(incoming())
+        && incoming().uid == adminId
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // ---------------------------------------------------------
+    // 4. Bookings (Customer Owner or Admin)
+    // ---------------------------------------------------------
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isVerifiedUser() && (
+        existing().customerId == request.auth.uid || isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        existing().customerId == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(bookingId)
+        && incoming().keys().hasAll([
+          'id', 'bookingCode', 'customerId', 'customerName', 'customerEmail', 'customerPhone',
+          'vehicleId', 'vehicleName', 'vehiclePlate', 'vehicleImage', 'city',
+          'pickupLocation', 'dropoffLocation', 'startDate', 'endDate', 'days', 'withDriver',
+          'driverName', 'driverPhone', 'basePrice', 'driverFee', 'insuranceFee', 'totalAmount',
+          'paymentMethod', 'paymentStatus', 'paymentRef', 'status', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'id', 'bookingCode', 'customerId', 'customerName', 'customerEmail', 'customerPhone',
+          'vehicleId', 'vehicleName', 'vehiclePlate', 'vehicleImage', 'city',
+          'pickupLocation', 'dropoffLocation', 'startDate', 'endDate', 'days', 'withDriver',
+          'driverName', 'driverPhone', 'basePrice', 'driverFee', 'insuranceFee', 'totalAmount',
+          'paymentMethod', 'paymentStatus', 'paymentRef', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidBooking(incoming())
+        && incoming().id == bookingId
+        && (incoming().customerId == request.auth.uid || isAdmin())
+        && incoming().status == 'confirmed'
+        && incoming().paymentStatus == 'paid'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(bookingId)
+        && isValidBooking(incoming())
+        && incoming().id == existing().id
+        && incoming().customerId == existing().customerId
+        && incoming().bookingCode == existing().bookingCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().customerId == request.auth.uid
+            && existing().status in ['confirmed', 'en_route']
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // ---------------------------------------------------------
+    // 5. Driver Locations (Master Gate — Read & Update Admin Only)
+    // ---------------------------------------------------------
+    match /driver_locations/{bookingId} {
+      allow get: if isValidId(bookingId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(bookingId)
+        && incoming().keys().hasAll([
+          'bookingId', 'bookingCode', 'customerId', 'driverName', 'driverPhone',
+          'vehicleName', 'vehiclePlate', 'status', 'lat', 'lng', 'pickupLat', 'pickupLng',
+          'destLat', 'destLng', 'heading', 'speedKmh', 'etaMinutes', 'stepIndex', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'bookingId', 'bookingCode', 'customerId', 'driverName', 'driverPhone',
+          'vehicleName', 'vehiclePlate', 'status', 'lat', 'lng', 'pickupLat', 'pickupLng',
+          'destLat', 'destLng', 'heading', 'speedKmh', 'etaMinutes', 'stepIndex', 'updatedAt'
+        ])
+        && isValidDriverLocation(incoming())
+        && incoming().bookingId == bookingId
+        && existsAfter(/databases/$(database)/documents/bookings/$(bookingId))
+        && (
+          isAdmin() ||
+          (
+            incoming().customerId == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid
+          )
+        )
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(bookingId)
+        && isValidDriverLocation(incoming())
+        && incoming().bookingId == existing().bookingId
+        && incoming().customerId == existing().customerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'driverName', 'driverPhone', 'status', 'lat', 'lng',
+          'heading', 'speedKmh', 'etaMinutes', 'stepIndex', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // ---------------------------------------------------------
+    // 6. WhatsApp Notification Logs (Owner or Admin Only)
+    // ---------------------------------------------------------
+    match /whatsapp_logs/{logId} {
+      allow get: if isValidId(logId) && isVerifiedUser() && (
+        existing().customerId == request.auth.uid || isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        existing().customerId == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && incoming().keys().hasAll([
+          'id', 'bookingId', 'bookingCode', 'customerId', 'recipientName',
+          'recipientPhone', 'messageType', 'messageBody', 'deliveryStatus', 'createdAt'
+        ])
+        && incoming().keys().hasOnly([
+          'id', 'bookingId', 'bookingCode', 'customerId', 'recipientName',
+          'recipientPhone', 'messageType', 'messageBody', 'deliveryStatus', 'createdAt'
+        ])
+        && isValidWhatsappLog(incoming())
+        && incoming().id == logId
+        && (incoming().customerId == request.auth.uid || isAdmin())
+        && existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+        && incoming().createdAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(logId)
+        && isValidWhatsappLog(incoming())
+        && incoming().id == existing().id
+        && incoming().bookingId == existing().bookingId
+        && incoming().customerId == existing().customerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['deliveryStatus']);
+
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+
+    // ---------------------------------------------------------
+    // 7. Expenses Ledger (Admin Only)
+    // ---------------------------------------------------------
+    match /expenses/{expenseId} {
+      allow get: if isValidId(expenseId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(expenseId)
+        && incoming().keys().hasAll([
+          'id', 'title', 'category', 'amount', 'date',
+          'vehicleId', 'vehicleName', 'notes', 'createdBy', 'createdAt'
+        ])
+        && incoming().keys().hasOnly([
+          'id', 'title', 'category', 'amount', 'date',
+          'vehicleId', 'vehicleName', 'notes', 'createdBy', 'createdAt'
+        ])
+        && isValidExpense(incoming())
+        && incoming().id == expenseId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(expenseId)
+        && isValidExpense(incoming())
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'amount', 'date', 'vehicleId', 'vehicleName', 'notes'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(expenseId);
+    }
+  }
+}

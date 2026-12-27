@@ -1,0 +1,6 @@
+{
+  "name": "OtoKlikAja",
+  "description": "Aplikasi pemesanan rental mobil dan motor modern dengan pencarian armada, pembayaran instan, konfirmasi WhatsApp, manajemen admin, dan laporan keuangan otomatis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
