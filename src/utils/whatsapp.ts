@@ -1,6 +1,9 @@
 import { Booking, PAYMENT_METHOD_LABELS, WhatsappMessageType } from '../types';
 import { formatIDR, formatShortDate, normalizePhoneForWA } from './format';
 
+export const ADMIN_WHATSAPP_NUMBER = '085397312900';
+export const ADMIN_WHATSAPP_DISPLAY = '0853-9731-2900';
+
 export function buildWhatsappMessage(
   booking: Pick<
     Booking,
@@ -12,6 +15,7 @@ export function buildWhatsappMessage(
     | 'endDate'
     | 'days'
     | 'pickupLocation'
+    | 'dropoffLocation'
     | 'withDriver'
     | 'driverName'
     | 'driverPhone'
@@ -33,6 +37,7 @@ export function buildWhatsappMessage(
         `Armada: ${booking.vehicleName} (${booking.vehiclePlate})`,
         driverLine,
         `Titik Jemput: ${booking.pickupLocation}`,
+        `Tujuan: ${booking.dropoffLocation}`,
         '',
         'Tim operasional OtoKlikAja akan mengoordinasikan penjemputan Anda dan menghubungi melalui WhatsApp jika ada pembaruan.',
       ].join('\n');
@@ -42,6 +47,7 @@ export function buildWhatsappMessage(
         '',
         `Armada: ${booking.vehicleName} (${booking.vehiclePlate})`,
         `Titik Jemput: ${booking.pickupLocation}`,
+        `Tujuan: ${booking.dropoffLocation}`,
         `Kontak Supir: ${booking.driverPhone}`,
         '',
         'Mohon bersiap 5 menit sebelum kedatangan. Terima kasih telah menggunakan OtoKlikAja.',
@@ -64,7 +70,7 @@ export function buildWhatsappMessage(
         `Metode: ${paymentLabel}`,
         `Total: *${formatIDR(booking.totalAmount)}*`,
         '',
-        'Simpan pesan ini sebagai bukti pembayaran resmi.',
+        `Simpan pesan ini sebagai bukti pembayaran resmi. Info admin: ${ADMIN_WHATSAPP_DISPLAY}.`,
       ].join('\n');
     case 'booking_confirmed':
     default:
@@ -77,9 +83,10 @@ export function buildWhatsappMessage(
         `Armada: ${booking.vehicleName} (${booking.vehiclePlate})`,
         `Periode: ${formatShortDate(booking.startDate)} - ${formatShortDate(booking.endDate)} (${booking.days} hari)`,
         `Titik Jemput: ${booking.pickupLocation}`,
+        `Tujuan: ${booking.dropoffLocation}`,
         driverLine,
         '',
-        'Tim OtoKlikAja akan mengoordinasikan keberangkatan armada Anda dan mengirimkan pembaruan melalui WhatsApp ini.',
+        `Mohon konfirmasi bukti pembayaran ke WhatsApp Admin OtoKlikAja (${ADMIN_WHATSAPP_DISPLAY}). Tim kami akan segera mengoordinasikan keberangkatan armada Anda.`,
       ].join('\n');
   }
 }

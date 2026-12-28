@@ -12,7 +12,11 @@ import {
   WhatsappLog,
 } from '../types';
 import { formatDateTime, formatIDR, formatShortDate } from '../utils/format';
-import { buildWhatsappUrl, WHATSAPP_TYPE_LABELS } from '../utils/whatsapp';
+import {
+  ADMIN_WHATSAPP_NUMBER,
+  buildWhatsappUrl,
+  WHATSAPP_TYPE_LABELS,
+} from '../utils/whatsapp';
 import { cancelCustomerBooking } from '../services/firestoreService';
 
 interface OrdersViewProps {
@@ -173,10 +177,10 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                     </h3>
 
                     <p className="text-xs sm:text-sm text-slate-600 tabular-nums">
-                      {formatShortDate(b.startDate)} – {formatShortDate(b.endDate)} ({b.days} hari) · {b.city} · {b.withDriver ? `Supir: ${b.driverName}` : 'Lepas Kunci'}
+                      {formatShortDate(b.startDate)} – {formatShortDate(b.endDate)} ({b.days} hari) · {b.withDriver ? `Supir: ${b.driverName}` : 'Lepas Kunci'}
                     </p>
-                    <p className="text-xs text-slate-500 truncate">
-                      {b.pickupLocation} → {b.dropoffLocation}
+                    <p className="text-xs text-slate-600">
+                      Jemput: <span className="font-medium text-slate-800">{b.pickupLocation}</span> · Tujuan: <span className="font-medium text-slate-800">{b.dropoffLocation}</span>
                     </p>
                   </div>
 
@@ -191,13 +195,13 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                     <div className="flex flex-wrap items-center gap-2">
                       {waLog && (
                         <a
-                          href={buildWhatsappUrl(b.customerPhone, waLog.messageBody)}
+                          href={buildWhatsappUrl(ADMIN_WHATSAPP_NUMBER, waLog.messageBody)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 transition-colors"
                         >
                           <MessageCircle className="w-3.5 h-3.5" />
-                          WhatsApp
+                          WA Admin
                         </a>
                       )}
                       {canCancel && (

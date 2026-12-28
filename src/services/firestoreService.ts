@@ -21,10 +21,11 @@ import {
   OperationType,
 } from '../firebase';
 import {
-  CITY_ROUTE_PRESETS,
   DEFAULT_DRIVERS,
   DEFAULT_FLEET_CATALOG,
   INITIAL_EXPENSE_SEED,
+  MANADO_DEFAULT_ROUTE,
+  resolveManadoLandmark,
 } from '../data/fleetData';
 import {
   Booking,
@@ -328,6 +329,41 @@ export interface CreateBookingPayload {
   insuranceFee: number;
 }
 
+const GEOCODE_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined) || '';
+
+async function tryGeocodeManado(address: string): Promise<{ lat: number; lng: number } | null> {
+  const cleaned = address.trim();
+  if (!cleaned || !GEOCODE_API_KEY) return null;
+  const queryText = /manado|tomohon|bitung|tondano|minahasa|likupang|sulawesi/i.test(cleaned)
+    ? `${cleaned}, Indonesia`
+    : `${cleaned}, Manado, Sulawesi Utara, Indonesia`;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 3000);
+  try {
+    const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(
+      queryText
+    )}&region=id&key=${encodeURIComponent(GEOCODE_API_KEY)}`;
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      status?: string;
+      results?: { geometry?: { location?: { lat: number; lng: number } } }[];
+    };
+    if (data.status === 'OK' && data.results?.[0]?.geometry?.location) {
+      const loc = data.results[0].geometry.location;
+      if (Number.isFinite(loc.lat) && Number.isFinite(loc.lng)) {
+        return { lat: loc.lat, lng: loc.lng };
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export async function createBookingWithTrackingAndWA(
   payload: CreateBookingPayload
 ): Promise<{ booking: Booking; driverLocation: DriverLocation; whatsappLog: WhatsappLog }> {
@@ -380,7 +416,15 @@ export async function createBookingWithTrackingAndWA(
     status: 'confirmed',
   };
 
-  const preset = CITY_ROUTE_PRESETS[payload.vehicle.city];
+  const pickupCoords =
+    (await tryGeocodeManado(payload.pickupLocation)) ||
+    resolveManadoLandmark(payload.pickupLocation) ||
+    MANADO_DEFAULT_ROUTE.pickup;
+  const destCoords =
+    (await tryGeocodeManado(payload.dropoffLocation)) ||
+    resolveManadoLandmark(payload.dropoffLocation) ||
+    MANADO_DEFAULT_ROUTE.dest;
+
   const driverLocation: DriverLocation = {
     bookingId,
     bookingCode,
@@ -390,12 +434,12 @@ export async function createBookingWithTrackingAndWA(
     vehicleName: booking.vehicleName,
     vehiclePlate: booking.vehiclePlate,
     status: 'menuju_lokasi',
-    lat: preset.waypoints[0].lat,
-    lng: preset.waypoints[0].lng,
-    pickupLat: preset.pickup.lat,
-    pickupLng: preset.pickup.lng,
-    destLat: preset.dest.lat,
-    destLng: preset.dest.lng,
+    lat: pickupCoords.lat,
+    lng: pickupCoords.lng,
+    pickupLat: pickupCoords.lat,
+    pickupLng: pickupCoords.lng,
+    destLat: destCoords.lat,
+    destLng: destCoords.lng,
     heading: 315,
     speedKmh: 38,
     etaMinutes: 18,
@@ -504,13 +548,13 @@ export async function adminUpdateBookingAndNotify(
 }
 
 export async function adminAdvanceDriverStep(
-  loc: DriverLocation,
-  city: keyof typeof CITY_ROUTE_PRESETS
+  loc: DriverLocation
 ): Promise<void> {
-  const preset = CITY_ROUTE_PRESETS[city] || CITY_ROUTE_PRESETS.Jakarta;
-  const maxStep = preset.waypoints.length - 1;
+  const maxStep = 5;
   const nextStep = Math.min(loc.stepIndex + 1, maxStep);
-  const nextPt = preset.waypoints[nextStep];
+  const t = nextStep / maxStep;
+  const nextLat = loc.pickupLat + (loc.destLat - loc.pickupLat) * t;
+  const nextLng = loc.pickupLng + (loc.destLng - loc.pickupLng) * t;
 
   const status: DriverTrackStatus =
     nextStep === 0
@@ -526,8 +570,8 @@ export async function adminAdvanceDriverStep(
 
   try {
     await updateDoc(doc(db, 'driver_locations', loc.bookingId), {
-      lat: nextPt.lat,
-      lng: nextPt.lng,
+      lat: nextLat,
+      lng: nextLng,
       stepIndex: nextStep,
       status,
       etaMinutes,

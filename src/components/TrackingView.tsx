@@ -15,11 +15,11 @@ import {
   Route as RouteIcon,
 } from 'lucide-react';
 import {
-  CITY_ROUTE_PRESETS,
+  MANADO_DEFAULT_ROUTE,
+  resolveManadoLandmark,
 } from '../data/fleetData';
 import {
   Booking,
-  CityOption,
   DRIVER_STATUS_LABELS,
   DriverLocation,
 } from '../types';
@@ -62,6 +62,76 @@ interface RoutesLibraryLike {
     }) => ComputeRoutesPromise;
   };
 }
+
+interface GeocoderResultLike {
+  geometry?: { location?: { lat: () => number; lng: () => number } };
+}
+
+interface GeocoderLike {
+  geocode: (
+    request: { address: string; region?: string },
+    callback?: (results: GeocoderResultLike[] | null, status: string) => void
+  ) => Promise<{ results?: GeocoderResultLike[] }>;
+}
+
+interface GeocodingLibraryLike {
+  Geocoder: new () => GeocoderLike;
+}
+
+const BookingAddressGeocoder: React.FC<{
+  pickupAddress: string;
+  destAddress: string;
+  onResolved: (coords: {
+    pickup?: { lat: number; lng: number };
+    dest?: { lat: number; lng: number };
+  }) => void;
+}> = ({ pickupAddress, destAddress, onResolved }) => {
+  const geocodingLib = useMapsLibrary('geocoding') as unknown as GeocodingLibraryLike | null;
+  const lastKeyRef = useRef<string>('');
+  const onResolvedRef = useRef(onResolved);
+  onResolvedRef.current = onResolved;
+
+  useEffect(() => {
+    if (!geocodingLib) return;
+    const key = `${pickupAddress.trim()}||${destAddress.trim()}`;
+    if (!pickupAddress.trim() && !destAddress.trim()) return;
+    if (lastKeyRef.current === key) return;
+    lastKeyRef.current = key;
+
+    let cancelled = false;
+    const geocoder = new geocodingLib.Geocoder();
+    const formatQuery = (raw: string) =>
+      /manado|tomohon|bitung|tondano|minahasa|likupang|sulawesi/i.test(raw)
+        ? `${raw}, Indonesia`
+        : `${raw}, Manado, Sulawesi Utara, Indonesia`;
+
+    const resolveOne = async (raw: string): Promise<{ lat: number; lng: number } | undefined> => {
+      if (!raw.trim()) return undefined;
+      try {
+        const res = await geocoder.geocode({ address: formatQuery(raw.trim()), region: 'id' });
+        const loc = res.results?.[0]?.geometry?.location;
+        if (loc) return { lat: loc.lat(), lng: loc.lng() };
+      } catch {
+        // Fallback to Manado landmark resolver outside
+      }
+      return undefined;
+    };
+
+    void Promise.all([resolveOne(pickupAddress), resolveOne(destAddress)]).then(
+      ([pickup, dest]) => {
+        if (!cancelled && (pickup || dest)) {
+          onResolvedRef.current({ pickup, dest });
+        }
+      }
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [geocodingLib, pickupAddress, destAddress]);
+
+  return null;
+};
 
 const LiveRoutePolyline: React.FC<{
   originLat: number;
@@ -187,11 +257,15 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
   onSignIn,
   onGoToFleet,
 }) => {
-  const [cityPreview, setCityPreview] = useState<CityOption>('Jakarta');
   const [previewStep, setPreviewStep] = useState(1);
   const [routeDistance, setRouteDistance] = useState<string>('');
   const [routeDuration, setRouteDuration] = useState<number | null>(null);
   const [advancing, setAdvancing] = useState(false);
+  const [resolvedMapCoords, setResolvedMapCoords] = useState<{
+    bookingId: string;
+    pickup?: { lat: number; lng: number };
+    dest?: { lat: number; lng: number };
+  } | null>(null);
 
   const activeBooking =
     bookings.find((b) => b.id === selectedBookingId) ||
@@ -200,15 +274,44 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
     null;
 
   const liveLoc = activeBooking ? driverLocations[activeBooking.id] : null;
-  const preset = CITY_ROUTE_PRESETS[activeBooking?.city || cityPreview];
+  const preset = MANADO_DEFAULT_ROUTE;
   const fallbackPt = preset.waypoints[Math.min(previewStep, preset.waypoints.length - 1)];
 
-  const driverLat = liveLoc ? liveLoc.lat : fallbackPt.lat;
-  const driverLng = liveLoc ? liveLoc.lng : fallbackPt.lng;
-  const pickupLat = liveLoc ? liveLoc.pickupLat : preset.pickup.lat;
-  const pickupLng = liveLoc ? liveLoc.pickupLng : preset.pickup.lng;
-  const destLat = liveLoc ? liveLoc.destLat : preset.dest.lat;
-  const destLng = liveLoc ? liveLoc.destLng : preset.dest.lng;
+  const bookingResolved =
+    activeBooking && resolvedMapCoords?.bookingId === activeBooking.id
+      ? resolvedMapCoords
+      : null;
+  const landmarkPickup = activeBooking ? resolveManadoLandmark(activeBooking.pickupLocation) : null;
+  const landmarkDest = activeBooking ? resolveManadoLandmark(activeBooking.dropoffLocation) : null;
+
+  const pickupLat =
+    bookingResolved?.pickup?.lat ??
+    landmarkPickup?.lat ??
+    (liveLoc && liveLoc.pickupLat > -2 ? liveLoc.pickupLat : preset.pickup.lat);
+  const pickupLng =
+    bookingResolved?.pickup?.lng ??
+    landmarkPickup?.lng ??
+    (liveLoc && liveLoc.pickupLng > 120 ? liveLoc.pickupLng : preset.pickup.lng);
+  const destLat =
+    bookingResolved?.dest?.lat ??
+    landmarkDest?.lat ??
+    (liveLoc && liveLoc.destLat > -2 ? liveLoc.destLat : preset.dest.lat);
+  const destLng =
+    bookingResolved?.dest?.lng ??
+    landmarkDest?.lng ??
+    (liveLoc && liveLoc.destLng > 120 ? liveLoc.destLng : preset.dest.lng);
+
+  const hasValidLiveLatLng = Boolean(liveLoc && liveLoc.lat > -2 && liveLoc.lng > 120);
+  const driverLat = hasValidLiveLatLng && liveLoc
+    ? liveLoc.lat
+    : activeBooking
+      ? pickupLat
+      : fallbackPt.lat;
+  const driverLng = hasValidLiveLatLng && liveLoc
+    ? liveLoc.lng
+    : activeBooking
+      ? pickupLng
+      : fallbackPt.lng;
 
   const currentStatusText = liveLoc
     ? DRIVER_STATUS_LABELS[liveLoc.status]
@@ -229,13 +332,19 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
   const driverPhoneDisplay = liveLoc?.driverPhone || activeBooking?.driverPhone || '081290112233';
   const vehicleLabel = activeBooking
     ? `${activeBooking.vehicleName} · ${activeBooking.vehiclePlate}`
-    : `Armada Contoh · ${cityPreview}`;
+    : 'Armada Manado & Sekitarnya';
 
   const handleAdvanceStep = async () => {
     if (liveLoc && isAdmin && activeBooking) {
       setAdvancing(true);
       try {
-        await adminAdvanceDriverStep(liveLoc, activeBooking.city);
+        await adminAdvanceDriverStep({
+          ...liveLoc,
+          pickupLat,
+          pickupLng,
+          destLat,
+          destLng,
+        });
       } finally {
         setAdvancing(false);
       }
@@ -294,29 +403,6 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {!activeBooking && (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-              {(['Jakarta', 'Bandung', 'Bali', 'Surabaya'] as CityOption[]).map((city) => (
-                <button
-                  key={city}
-                  type="button"
-                  onClick={() => {
-                    setCityPreview(city);
-                    setPreviewStep(1);
-                  }}
-                  className={`min-h-[38px] px-3 text-xs sm:text-sm font-medium rounded-lg whitespace-nowrap cursor-pointer transition-colors ${
-                    cityPreview === city
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  {city}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
       </div>
 
       {/* Main Split: Live Map + Driver Telemetry Side Panel */}
@@ -334,6 +420,19 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
                   gestureHandling="greedy"
                   className="w-full h-full"
                 >
+                  {activeBooking && (
+                    <BookingAddressGeocoder
+                      pickupAddress={activeBooking.pickupLocation}
+                      destAddress={activeBooking.dropoffLocation}
+                      onResolved={(coords) =>
+                        setResolvedMapCoords({
+                          bookingId: activeBooking.id,
+                          pickup: coords.pickup,
+                          dest: coords.dest,
+                        })
+                      }
+                    />
+                  )}
                   <LiveRoutePolyline
                     originLat={pickupLat}
                     originLng={pickupLng}
@@ -442,6 +541,17 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
               </div>
 
               <div className="space-y-2.5 text-sm border-t border-slate-100 pt-3">
+                {activeBooking && (
+                  <div>
+                    <p className="text-xs text-slate-500">Pemesan</p>
+                    <p className="font-medium text-slate-800">
+                      {activeBooking.customerName}{' '}
+                      <span className="font-mono text-xs text-slate-500">
+                        ({activeBooking.customerPhone})
+                      </span>
+                    </p>
+                  </div>
+                )}
                 <div>
                   <p className="text-xs text-slate-500">Titik jemput</p>
                   <p className="font-medium text-slate-800">

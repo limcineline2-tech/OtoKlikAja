@@ -267,6 +267,47 @@ export const CITY_ROUTE_PRESETS: Record<CityOption, CityRoutePreset> = {
   },
 };
 
+export const MANADO_DEFAULT_ROUTE: CityRoutePreset = {
+  pickup: { lat: 1.4748, lng: 124.8421, label: 'Pusat Kota Manado (Boulevard)' },
+  dest: { lat: 1.5492, lng: 124.926, label: 'Bandara Internasional Sam Ratulangi' },
+  waypoints: [
+    { lat: 1.4748, lng: 124.8421 },
+    { lat: 1.4885, lng: 124.8534 },
+    { lat: 1.5032, lng: 124.8698 },
+    { lat: 1.5194, lng: 124.8886 },
+    { lat: 1.5349, lng: 124.9071 },
+    { lat: 1.5492, lng: 124.926 },
+  ],
+};
+
+const MANADO_LANDMARKS: { keywords: string[]; lat: number; lng: number }[] = [
+  { keywords: ['sam ratulangi', 'bandara', 'airport', 'mapanget'], lat: 1.5492, lng: 124.926 },
+  { keywords: ['mantos', 'manado town square', 'bahu'], lat: 1.4547, lng: 124.8271 },
+  { keywords: ['megamall', 'megamas', 'boulevard', 'piere tendean'], lat: 1.4827, lng: 124.8351 },
+  { keywords: ['malalayang'], lat: 1.4567, lng: 124.8012 },
+  { keywords: ['zero point', 'tikala', 'wenang', 'pusat kota'], lat: 1.4931, lng: 124.8413 },
+  { keywords: ['pelabuhan manado', 'bunaken', 'calaca'], lat: 1.4959, lng: 124.8364 },
+  { keywords: ['paal dua', 'paal 2', 'kairagi'], lat: 1.4962, lng: 124.8689 },
+  { keywords: ['tomohon'], lat: 1.3264, lng: 124.839 },
+  { keywords: ['bitung'], lat: 1.4404, lng: 125.1217 },
+  { keywords: ['tondano', 'minahasa'], lat: 1.3036, lng: 124.9114 },
+  { keywords: ['airmadidi', 'minut'], lat: 1.4167, lng: 124.9833 },
+  { keywords: ['likupang'], lat: 1.6694, lng: 125.0512 },
+  { keywords: ['kalasey', 'tateli'], lat: 1.4422, lng: 124.7568 },
+  { keywords: ['langowan'], lat: 1.1583, lng: 124.8417 },
+  { keywords: ['amurang'], lat: 1.1833, lng: 124.5833 },
+];
+
+export function resolveManadoLandmark(address: string): { lat: number; lng: number } | null {
+  const lower = address.toLowerCase();
+  for (const item of MANADO_LANDMARKS) {
+    if (item.keywords.some((kw) => lower.includes(kw))) {
+      return { lat: item.lat, lng: item.lng };
+    }
+  }
+  return null;
+}
+
 export const INITIAL_EXPENSE_SEED = [
   {
     id: 'exp-bbm-01',

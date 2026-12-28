@@ -814,6 +814,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       <td className="px-4 py-3">
                         <p className="font-medium text-slate-900">{b.customerName}</p>
                         <p className="text-xs text-slate-500 font-mono">{b.customerPhone}</p>
+                        <p className="text-xs text-slate-600 mt-1 max-w-xs">
+                          <span className="font-medium text-slate-700">Jemput:</span> {b.pickupLocation}
+                        </p>
+                        <p className="text-xs text-slate-500 max-w-xs">
+                          <span className="font-medium text-slate-700">Tujuan:</span> {b.dropoffLocation}
+                        </p>
                       </td>
                       <td className="px-4 py-3">
                         <p className="font-medium text-slate-900">{b.vehicleName}</p>

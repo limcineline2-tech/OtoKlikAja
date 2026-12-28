@@ -42,6 +42,11 @@ import { BookingModal } from './components/BookingModal';
 import { TrackingView } from './components/TrackingView';
 import { OrdersView } from './components/OrdersView';
 import { AdminView } from './components/AdminView';
+import {
+  ADMIN_WHATSAPP_DISPLAY,
+  ADMIN_WHATSAPP_NUMBER,
+  buildWhatsappUrl,
+} from './utils/whatsapp';
 
 function MainApp() {
   const [activeView, setActiveView] = useState<AppView>('fleet');
@@ -339,7 +344,20 @@ function MainApp() {
       <footer className="hidden md:block border-t border-slate-200 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex items-center justify-between gap-4 text-xs text-slate-500">
           <p className="font-medium text-slate-700">OtoKlikAja</p>
-          <p>© {new Date().getFullYear()} OtoKlikAja · Manado &amp; Sekitarnya</p>
+          <div className="flex items-center gap-4">
+            <a
+              href={buildWhatsappUrl(
+                ADMIN_WHATSAPP_NUMBER,
+                'Halo Admin OtoKlikAja, saya ingin bertanya tentang penyewaan kendaraan.'
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-emerald-700 hover:underline"
+            >
+              WA Admin: {ADMIN_WHATSAPP_DISPLAY}
+            </a>
+            <p>© {new Date().getFullYear()} OtoKlikAja · Manado &amp; Sekitarnya</p>
+          </div>
         </div>
       </footer>
 
