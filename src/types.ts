@@ -47,6 +47,9 @@ export interface Vehicle {
   imageUrl: string;
   imageUrls?: string[];
   description: string;
+  locationLabel?: string;
+  locationLat?: number;
+  locationLng?: number;
   features: string[];
   rating: number;
   totalTrips: number;

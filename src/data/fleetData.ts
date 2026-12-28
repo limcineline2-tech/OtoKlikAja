@@ -280,6 +280,15 @@ export const MANADO_DEFAULT_ROUTE: CityRoutePreset = {
   ],
 };
 
+export const MANADO_AREA_PRESETS: { label: string; lat: number; lng: number }[] = [
+  { label: 'Megamas / Boulevard', lat: 1.4827, lng: 124.8351 },
+  { label: 'Zero Point / Wenang', lat: 1.4931, lng: 124.8413 },
+  { label: 'Mantos / Bahu', lat: 1.4547, lng: 124.8271 },
+  { label: 'Malalayang', lat: 1.4567, lng: 124.8012 },
+  { label: 'Paal Dua / Kairagi', lat: 1.4962, lng: 124.8689 },
+  { label: 'Bandara Sam Ratulangi', lat: 1.5492, lng: 124.926 },
+];
+
 const MANADO_LANDMARKS: { keywords: string[]; lat: number; lng: number }[] = [
   { keywords: ['sam ratulangi', 'bandara', 'airport', 'mapanget'], lat: 1.5492, lng: 124.926 },
   { keywords: ['mantos', 'manado town square', 'bahu'], lat: 1.4547, lng: 124.8271 },

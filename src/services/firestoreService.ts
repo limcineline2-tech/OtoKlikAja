@@ -157,10 +157,10 @@ export async function upsertVehicle(
     const ref = doc(db, 'vehicles', id);
     if (isNew) {
       const cleanImageUrls = (vehicle.imageUrls || [])
-        .map((u) => u.trim().slice(0, 500))
+        .map((u) => u.trim().slice(0, 200000))
         .filter(Boolean)
         .slice(0, 4);
-      const primaryImage = (cleanImageUrls[0] || vehicle.imageUrl || '').trim().slice(0, 500);
+      const primaryImage = (cleanImageUrls[0] || vehicle.imageUrl || '').trim().slice(0, 200000);
       await setDoc(ref, {
         ...vehicle,
         id,
@@ -170,13 +170,22 @@ export async function upsertVehicle(
         imageUrl: primaryImage,
         ...(cleanImageUrls.length > 0 ? { imageUrls: cleanImageUrls } : {}),
         description: vehicle.description.trim().slice(0, 400),
+        ...(vehicle.locationLabel?.trim()
+          ? { locationLabel: vehicle.locationLabel.trim().slice(0, 200) }
+          : {}),
+        ...(typeof vehicle.locationLat === 'number' && Number.isFinite(vehicle.locationLat)
+          ? { locationLat: vehicle.locationLat }
+          : {}),
+        ...(typeof vehicle.locationLng === 'number' && Number.isFinite(vehicle.locationLng)
+          ? { locationLng: vehicle.locationLng }
+          : {}),
         features: vehicle.features.slice(0, 10),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     } else {
       const cleanImageUrls = (vehicle.imageUrls || [])
-        .map((u) => u.trim().slice(0, 500))
+        .map((u) => u.trim().slice(0, 200000))
         .filter(Boolean)
         .slice(0, 4);
       await updateDoc(ref, {
@@ -193,9 +202,18 @@ export async function upsertVehicle(
         dailyRate: vehicle.dailyRate,
         driverFeePerDay: vehicle.driverFeePerDay,
         status: vehicle.status,
-        imageUrl: (cleanImageUrls[0] || vehicle.imageUrl).slice(0, 500),
+        imageUrl: (cleanImageUrls[0] || vehicle.imageUrl).slice(0, 200000),
         ...(cleanImageUrls.length > 0 ? { imageUrls: cleanImageUrls } : {}),
         description: vehicle.description.trim().slice(0, 400),
+        ...(vehicle.locationLabel?.trim()
+          ? { locationLabel: vehicle.locationLabel.trim().slice(0, 200) }
+          : {}),
+        ...(typeof vehicle.locationLat === 'number' && Number.isFinite(vehicle.locationLat)
+          ? { locationLat: vehicle.locationLat }
+          : {}),
+        ...(typeof vehicle.locationLng === 'number' && Number.isFinite(vehicle.locationLng)
+          ? { locationLng: vehicle.locationLng }
+          : {}),
         features: vehicle.features.slice(0, 10),
         rating: vehicle.rating,
         totalTrips: vehicle.totalTrips,
@@ -213,7 +231,7 @@ function buildVehicleCreatePayload(
   overrides?: Partial<Pick<Vehicle, 'dailyRate' | 'driverFeePerDay' | 'status'>>
 ) {
   const cleanImageUrls = (vehicle.imageUrls || [])
-    .map((u) => u.trim().slice(0, 500))
+    .map((u) => u.trim().slice(0, 200000))
     .filter(Boolean)
     .slice(0, 4);
   return {
@@ -231,9 +249,18 @@ function buildVehicleCreatePayload(
     dailyRate: Math.round(overrides?.dailyRate ?? vehicle.dailyRate),
     driverFeePerDay: Math.round(overrides?.driverFeePerDay ?? vehicle.driverFeePerDay),
     status: overrides?.status ?? vehicle.status,
-    imageUrl: (cleanImageUrls[0] || vehicle.imageUrl).slice(0, 500),
+    imageUrl: (cleanImageUrls[0] || vehicle.imageUrl).slice(0, 200000),
     ...(cleanImageUrls.length > 0 ? { imageUrls: cleanImageUrls } : {}),
     description: vehicle.description.trim().slice(0, 400),
+    ...(vehicle.locationLabel?.trim()
+      ? { locationLabel: vehicle.locationLabel.trim().slice(0, 200) }
+      : {}),
+    ...(typeof vehicle.locationLat === 'number' && Number.isFinite(vehicle.locationLat)
+      ? { locationLat: vehicle.locationLat }
+      : {}),
+    ...(typeof vehicle.locationLng === 'number' && Number.isFinite(vehicle.locationLng)
+      ? { locationLng: vehicle.locationLng }
+      : {}),
     features: vehicle.features.slice(0, 10),
     rating: vehicle.rating,
     totalTrips: Math.max(0, Math.round(vehicle.totalTrips)),
@@ -396,7 +423,9 @@ export async function createBookingWithTrackingAndWA(
     vehicleId: payload.vehicle.id,
     vehicleName: payload.vehicle.name.slice(0, 80),
     vehiclePlate: payload.vehicle.plateNumber.slice(0, 20),
-    vehicleImage: payload.vehicle.imageUrl.slice(0, 500),
+    vehicleImage: payload.vehicle.imageUrl.startsWith('data:')
+      ? ''
+      : payload.vehicle.imageUrl.slice(0, 500),
     city: payload.vehicle.city,
     pickupLocation: payload.pickupLocation.trim().slice(0, 200),
     dropoffLocation: payload.dropoffLocation.trim().slice(0, 200),

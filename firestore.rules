@@ -67,16 +67,19 @@ service cloud.firestore {
         && data.dailyRate is number && data.dailyRate > 0 && data.dailyRate <= 100000000
         && data.driverFeePerDay is number && data.driverFeePerDay >= 0 && data.driverFeePerDay <= 20000000
         && data.status in ['available', 'rented', 'maintenance']
-        && isOptionalString(data.imageUrl, 500)
+        && isOptionalString(data.imageUrl, 200000)
         && (!('imageUrls' in data) || (
           data.imageUrls is list
           && data.imageUrls.size() <= 4
-          && (data.imageUrls.size() == 0 || (data.imageUrls[0] is string && data.imageUrls[0].size() <= 500))
-          && (data.imageUrls.size() < 2 || (data.imageUrls[1] is string && data.imageUrls[1].size() <= 500))
-          && (data.imageUrls.size() < 3 || (data.imageUrls[2] is string && data.imageUrls[2].size() <= 500))
-          && (data.imageUrls.size() < 4 || (data.imageUrls[3] is string && data.imageUrls[3].size() <= 500))
+          && (data.imageUrls.size() == 0 || (data.imageUrls[0] is string && data.imageUrls[0].size() <= 200000))
+          && (data.imageUrls.size() < 2 || (data.imageUrls[1] is string && data.imageUrls[1].size() <= 200000))
+          && (data.imageUrls.size() < 3 || (data.imageUrls[2] is string && data.imageUrls[2].size() <= 200000))
+          && (data.imageUrls.size() < 4 || (data.imageUrls[3] is string && data.imageUrls[3].size() <= 200000))
         ))
         && isOptionalString(data.description, 400)
+        && (!('locationLabel' in data) || isOptionalString(data.locationLabel, 200))
+        && (!('locationLat' in data) || (data.locationLat is number && data.locationLat >= -90 && data.locationLat <= 90))
+        && (!('locationLng' in data) || (data.locationLng is number && data.locationLng >= -180 && data.locationLng <= 180))
         && data.features is list && data.features.size() <= 10
         && (data.features.size() == 0 || (data.features[0] is string && data.features[0].size() <= 60))
         && data.rating is number && data.rating >= 0 && data.rating <= 5
@@ -201,6 +204,7 @@ service cloud.firestore {
           'id', 'name', 'brand', 'category', 'city', 'transmission',
           'seats', 'luggage', 'fuel', 'year', 'plateNumber', 'dailyRate',
           'driverFeePerDay', 'status', 'imageUrl', 'imageUrls', 'description',
+          'locationLabel', 'locationLat', 'locationLng',
           'features', 'rating', 'totalTrips', 'createdAt', 'updatedAt'
         ])
         && isValidVehicle(incoming())
@@ -218,6 +222,7 @@ service cloud.firestore {
           'name', 'brand', 'category', 'city', 'transmission',
           'seats', 'luggage', 'fuel', 'year', 'plateNumber', 'dailyRate',
           'driverFeePerDay', 'status', 'imageUrl', 'imageUrls', 'description',
+          'locationLabel', 'locationLat', 'locationLng',
           'features', 'rating', 'totalTrips', 'updatedAt'
         ]);
 

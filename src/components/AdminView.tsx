@@ -9,6 +9,7 @@ import {
   YAxis,
 } from 'recharts';
 import {
+  Camera,
   Database,
   Download,
   ImagePlus,
@@ -17,15 +18,15 @@ import {
   Pencil,
   Plus,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { VehicleImage } from './VehicleImage';
+import { LocationMapPicker } from './LocationMapPicker';
 import {
   Booking,
   BookingStatus,
   CAR_CATEGORIES,
-  CITIES,
-  CityOption,
   Expense,
   ExpenseCategory,
   FuelType,
@@ -41,7 +42,11 @@ import {
   VehicleStatus,
   WhatsappLog,
 } from '../types';
-import { DEFAULT_DRIVERS, DEFAULT_FLEET_CATALOG } from '../data/fleetData';
+import {
+  DEFAULT_DRIVERS,
+  DEFAULT_FLEET_CATALOG,
+  MANADO_DEFAULT_ROUTE,
+} from '../data/fleetData';
 import {
   downloadCSV,
   formatDateTime,
@@ -51,6 +56,7 @@ import {
   sanitizeId,
 } from '../utils/format';
 import { buildWhatsappUrl, WHATSAPP_TYPE_LABELS } from '../utils/whatsapp';
+import { compressImageFile, MAX_IMAGE_DATA_LENGTH } from '../utils/imageUpload';
 import {
   addExpense,
   adminUpdateBookingAndNotify,
@@ -127,7 +133,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [vehName, setVehName] = useState('');
   const [vehBrand, setVehBrand] = useState('Toyota');
   const [vehCategory, setVehCategory] = useState<VehicleCategory>('MPV');
-  const [vehCity, setVehCity] = useState<CityOption>('Jakarta');
+  const [vehLocationLabel, setVehLocationLabel] = useState(MANADO_DEFAULT_ROUTE.pickup.label);
+  const [vehLocationLat, setVehLocationLat] = useState(MANADO_DEFAULT_ROUTE.pickup.lat);
+  const [vehLocationLng, setVehLocationLng] = useState(MANADO_DEFAULT_ROUTE.pickup.lng);
   const [vehTransmission, setVehTransmission] = useState<TransmissionType>('Otomatis');
   const [vehFuel, setVehFuel] = useState<FuelType>('Hybrid');
   const [vehSeats, setVehSeats] = useState(7);
@@ -136,6 +144,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [vehDriverFee, setVehDriverFee] = useState(250000);
   const [vehDesc, setVehDesc] = useState('Unit terawat siap jalan lengkap dengan asuransi dasar.');
   const [vehPhotos, setVehPhotos] = useState<string[]>(['', '', '', '']);
+  const [vehPhotoSizes, setVehPhotoSizes] = useState<(number | null)[]>([null, null, null, null]);
+  const [uploadingSlot, setUploadingSlot] = useState<number | null>(null);
   const [activePhotoSlot, setActivePhotoSlot] = useState(0);
   const [vehFormError, setVehFormError] = useState('');
   const [savingVeh, setSavingVeh] = useState(false);
@@ -154,6 +164,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
     setVehName('');
     setVehFormError('');
     setActivePhotoSlot(0);
+    setVehPhotoSizes([null, null, null, null]);
+    setUploadingSlot(null);
+    setVehLocationLabel(MANADO_DEFAULT_ROUTE.pickup.label);
+    setVehLocationLat(MANADO_DEFAULT_ROUTE.pickup.lat);
+    setVehLocationLng(MANADO_DEFAULT_ROUTE.pickup.lng);
     if (type === 'motorcycle') {
       setVehBrand('Yamaha');
       setVehCategory('Maxi Skuter');
@@ -286,25 +301,53 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   };
 
+  const handlePickVehiclePhoto = async (slotIdx: number, file: File | null) => {
+    if (!file) return;
+    setVehFormError('');
+    setUploadingSlot(slotIdx);
+    setActivePhotoSlot(slotIdx);
+    try {
+      const { dataUrl, sizeKB } = await compressImageFile(file);
+      setVehPhotos((prev) => prev.map((item, i) => (i === slotIdx ? dataUrl : item)));
+      setVehPhotoSizes((prev) => prev.map((item, i) => (i === slotIdx ? sizeKB : item)));
+      setActivePhotoSlot(slotIdx < 3 ? slotIdx + 1 : 3);
+    } catch (err) {
+      setVehFormError(
+        err instanceof Error ? err.message : 'Gagal memproses foto dari perangkat.'
+      );
+    } finally {
+      setUploadingSlot(null);
+    }
+  };
+
   const handleSaveVehicle = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!vehName.trim()) return;
+    if (uploadingSlot !== null) {
+      setVehFormError('Mohon tunggu proses kompresi foto selesai.');
+      return;
+    }
     setVehFormError('');
 
     const rawPhotos = vehPhotos.map((u) => u.trim()).filter(Boolean);
+    let totalPhotoChars = 0;
     for (const url of rawPhotos) {
-      if (url.startsWith('data:')) {
-        setVehFormError('Gunakan tautan foto (https://...) atau pilih cepat dari galeri studio di bawah.');
+      const isDataImage = url.startsWith('data:image/');
+      const isWebOrLocal =
+        url.startsWith('https://') || url.startsWith('http://') || url.startsWith('/');
+      if (!isDataImage && !isWebOrLocal) {
+        setVehFormError('Format foto tidak valid. Ambil foto dari kamera, pilih dari galeri, atau pilih dari galeri studio.');
         return;
       }
-      if (url.length > 500) {
-        setVehFormError('Tautan foto maksimal 500 karakter per kolom.');
+      if (url.length > MAX_IMAGE_DATA_LENGTH) {
+        setVehFormError('Ukuran salah satu foto terlalu besar. Mohon unggah ulang foto tersebut.');
         return;
       }
-      if (!url.startsWith('https://') && !url.startsWith('http://') && !url.startsWith('/')) {
-        setVehFormError('Format tautan foto harus diawali https://, http://, atau dipilih dari galeri.');
-        return;
-      }
+      totalPhotoChars += url.length;
+    }
+    if (totalPhotoChars > 760_000) {
+      setVehFormError('Total ukuran 4 foto terlalu besar untuk disimpan. Kurangi jumlah foto atau unggah ulang.');
+      return;
     }
 
     setSavingVeh(true);
@@ -334,7 +377,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
           name: vehName,
           brand: vehBrand,
           category: vehCategory,
-          city: vehCity,
+          city: 'Jakarta',
+          locationLabel:
+            vehLocationLabel.trim() ||
+            `${vehLocationLat.toFixed(5)}, ${vehLocationLng.toFixed(5)}`,
+          locationLat: vehLocationLat,
+          locationLng: vehLocationLng,
           transmission: vehTransmission,
           seats: isMoto ? Math.min(2, Number(vehSeats) || 2) : Number(vehSeats) || 5,
           luggage: isMoto ? 1 : 3,
@@ -596,7 +644,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                     <tr>
                       <th className="px-4 py-3">Armada Mobil</th>
-                      <th className="px-4 py-3">Kota</th>
+                      <th className="px-4 py-3">Lokasi Unit</th>
                       <th className="px-4 py-3">Plat</th>
                       <th className="px-4 py-3 text-right">Tarif/Hari</th>
                       <th className="px-4 py-3 text-right">Supir/Hari</th>
@@ -613,7 +661,23 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             {v.brand} · {v.category} · {v.seats} kursi · {v.transmission}
                           </p>
                         </td>
-                        <td className="px-4 py-3 text-slate-700">{v.city}</td>
+                        <td className="px-4 py-3 text-xs text-slate-700 max-w-[200px]">
+                          {typeof v.locationLat === 'number' && typeof v.locationLng === 'number' ? (
+                            <a
+                              href={`https://www.google.com/maps?q=${v.locationLat},${v.locationLng}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-start gap-1 text-teal-700 hover:underline"
+                            >
+                              <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                              <span className="truncate">
+                                {v.locationLabel || `${v.locationLat.toFixed(4)}, ${v.locationLng.toFixed(4)}`}
+                              </span>
+                            </a>
+                          ) : (
+                            <span>{v.locationLabel || 'Manado & Sekitarnya'}</span>
+                          )}
+                        </td>
                         <td className="px-4 py-3 font-mono text-xs text-slate-700">
                           {v.plateNumber}
                         </td>
@@ -718,7 +782,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                     <tr>
                       <th className="px-4 py-3">Armada Motor</th>
-                      <th className="px-4 py-3">Kota</th>
+                      <th className="px-4 py-3">Lokasi Unit</th>
                       <th className="px-4 py-3">Plat</th>
                       <th className="px-4 py-3 text-right">Tarif/Hari</th>
                       <th className="px-4 py-3">Skema</th>
@@ -735,7 +799,23 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             {v.brand} · {v.category} · {v.transmission} · {v.fuel}
                           </p>
                         </td>
-                        <td className="px-4 py-3 text-slate-700">{v.city}</td>
+                        <td className="px-4 py-3 text-xs text-slate-700 max-w-[200px]">
+                          {typeof v.locationLat === 'number' && typeof v.locationLng === 'number' ? (
+                            <a
+                              href={`https://www.google.com/maps?q=${v.locationLat},${v.locationLng}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-start gap-1 text-teal-700 hover:underline"
+                            >
+                              <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                              <span className="truncate">
+                                {v.locationLabel || `${v.locationLat.toFixed(4)}, ${v.locationLng.toFixed(4)}`}
+                              </span>
+                            </a>
+                          ) : (
+                            <span>{v.locationLabel || 'Manado & Sekitarnya'}</span>
+                          )}
+                        </td>
                         <td className="px-4 py-3 font-mono text-xs text-slate-700">
                           {v.plateNumber}
                         </td>
@@ -1324,12 +1404,6 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 </select>
               </label>
               <label className="block">
-                <span className="text-xs font-medium text-slate-700 block mb-1">Kota</span>
-                <select value={vehCity} onChange={(e) => setVehCity(e.target.value as CityOption)} className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-lg bg-white">
-                  {CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                </select>
-              </label>
-              <label className="block">
                 <span className="text-xs font-medium text-slate-700 block mb-1">Transmisi</span>
                 <select value={vehTransmission} onChange={(e) => setVehTransmission(e.target.value as TransmissionType)} className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-lg bg-white">
                   <option value="Otomatis">Otomatis</option>
@@ -1371,6 +1445,16 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 <span className="text-xs font-medium text-slate-700 block mb-1">Deskripsi</span>
                 <textarea rows={2} value={vehDesc} onChange={(e) => setVehDesc(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
               </label>
+              <LocationMapPicker
+                lat={vehLocationLat}
+                lng={vehLocationLng}
+                locationLabel={vehLocationLabel}
+                onChangeCoords={(nextLat, nextLng) => {
+                  setVehLocationLat(nextLat);
+                  setVehLocationLng(nextLng);
+                }}
+                onChangeLabel={setVehLocationLabel}
+              />
             </div>
 
             {/* Multi-photo gallery section */}
@@ -1382,7 +1466,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     Foto Tampilan Beranda (maks. 4 foto)
                   </h4>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Foto utama tampil pertama di beranda; foto 2–4 menjadi galeri geser pada kartu armada.
+                    Ambil foto langsung dari kamera ponsel atau pilih dari galeri. Foto utama tampil pertama di beranda.
                   </p>
                 </div>
                 <span className="text-[11px] font-medium text-slate-500 tabular-nums shrink-0">
@@ -1402,18 +1486,20 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   ] as const
                 ).map((label, idx) => {
                   const url = vehPhotos[idx] || '';
+                  const sizeKB = vehPhotoSizes[idx];
+                  const isBusy = uploadingSlot === idx;
                   const isActive = activePhotoSlot === idx;
                   return (
                     <div
                       key={label}
                       onClick={() => setActivePhotoSlot(idx)}
-                      className={`p-2.5 rounded-lg border transition-colors ${
+                      className={`p-3 rounded-lg border transition-colors space-y-2.5 ${
                         isActive
                           ? 'border-teal-700 bg-teal-50/40'
                           : 'border-slate-200 bg-slate-50/50 hover:border-slate-300'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-medium text-slate-700">
                           {label}
                         </span>
@@ -1425,6 +1511,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
                               setVehPhotos((prev) =>
                                 prev.map((item, i) => (i === idx ? '' : item))
                               );
+                              setVehPhotoSizes((prev) =>
+                                prev.map((item, i) => (i === idx ? null : item))
+                              );
                             }}
                             aria-label={`Hapus ${label}`}
                             className="text-slate-400 hover:text-red-700 p-0.5 cursor-pointer"
@@ -1434,32 +1523,73 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-16 h-12 rounded-md overflow-hidden border border-slate-200 bg-white shrink-0 flex items-center justify-center">
-                          {url.trim() ? (
+                      <div className="aspect-[16/10] w-full rounded-md overflow-hidden border border-slate-200 bg-white flex items-center justify-center relative">
+                        {isBusy ? (
+                          <p className="text-xs font-medium text-teal-700">
+                            Mengompres foto...
+                          </p>
+                        ) : url.trim() ? (
+                          <>
                             <VehicleImage
                               src={url.trim()}
                               alt={label}
                               className="w-full h-full object-cover"
                               fallbackLabel={`Foto ${idx + 1}`}
                             />
-                          ) : (
-                            <ImagePlus className="w-4 h-4 text-slate-300" />
-                          )}
-                        </div>
-                        <input
-                          type="text"
-                          value={url}
-                          onFocus={() => setActivePhotoSlot(idx)}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setVehPhotos((prev) =>
-                              prev.map((item, i) => (i === idx ? val : item))
-                            );
-                          }}
-                          placeholder="Tempel tautan https://..."
-                          className="min-w-0 flex-1 min-h-[38px] px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md font-mono"
-                        />
+                            {sizeKB !== null && (
+                              <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-slate-900/75 text-[10px] font-medium text-white tabular-nums">
+                                {sizeKB} KB
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <div className="flex flex-col items-center gap-1 text-slate-400">
+                            <ImagePlus className="w-6 h-6" />
+                            <span className="text-[11px]">Belum ada foto</span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <label
+                          onClick={(e) => e.stopPropagation()}
+                          className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-md border border-teal-700 text-teal-800 bg-white hover:bg-teal-50 cursor-pointer transition-colors ${
+                            isBusy ? 'opacity-60 pointer-events-none' : ''
+                          }`}
+                        >
+                          <Camera className="w-3.5 h-3.5 shrink-0" />
+                          <span>Ambil Foto</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            capture="environment"
+                            className="sr-only"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0] || null;
+                              e.target.value = '';
+                              void handlePickVehiclePhoto(idx, file);
+                            }}
+                          />
+                        </label>
+                        <label
+                          onClick={(e) => e.stopPropagation()}
+                          className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-md border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer transition-colors ${
+                            isBusy ? 'opacity-60 pointer-events-none' : ''
+                          }`}
+                        >
+                          <Upload className="w-3.5 h-3.5 shrink-0" />
+                          <span>Pilih Galeri</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="sr-only"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0] || null;
+                              e.target.value = '';
+                              void handlePickVehiclePhoto(idx, file);
+                            }}
+                          />
+                        </label>
                       </div>
                     </div>
                   );
@@ -1468,7 +1598,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
               <div className="space-y-1.5">
                 <p className="text-[11px] font-medium text-slate-600">
-                  Pilih cepat dari galeri studio untuk <span className="font-semibold text-teal-700">Foto {activePhotoSlot + 1}</span>:
+                  Atau pilih cepat dari galeri studio untuk <span className="font-semibold text-teal-700">Foto {activePhotoSlot + 1}</span>:
                 </p>
                 <div className="flex items-center gap-2 overflow-x-auto pb-1">
                   {(vehModalType === 'motorcycle' ? MOTO_GALLERY_PRESETS : CAR_GALLERY_PRESETS).map(
@@ -1479,6 +1609,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         onClick={() => {
                           setVehPhotos((prev) =>
                             prev.map((item, i) => (i === activePhotoSlot ? preset.url : item))
+                          );
+                          setVehPhotoSizes((prev) =>
+                            prev.map((item, i) => (i === activePhotoSlot ? null : item))
                           );
                           setActivePhotoSlot((prev) => (prev < 3 ? prev + 1 : 3));
                         }}
@@ -1538,7 +1671,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   Ubah Tarif Armada
                 </h3>
                 <p className="text-xs text-slate-500">
-                  {editingRateVehicle.name} · {editingRateVehicle.plateNumber} · {editingRateVehicle.city}
+                  {editingRateVehicle.name} · {editingRateVehicle.plateNumber} ·{' '}
+                  {editingRateVehicle.locationLabel || 'Manado & Sekitarnya'}
                 </p>
               </div>
               <button
