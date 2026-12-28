@@ -433,14 +433,27 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   };
 
+  const getBookingCustomerName = (b: Booking): string => {
+    const direct = b.customerName?.trim();
+    if (direct) return direct;
+    const fromLog = whatsappLogs.find(
+      (w) => w.bookingId === b.id && w.recipientName?.trim()
+    )?.recipientName?.trim();
+    if (fromLog) return fromLog;
+    const email = b.customerEmail?.trim();
+    if (email) return email;
+    return 'Tanpa Nama';
+  };
+
   const handleExportCSV = () => {
-    const headers = ['Tipe', 'Tanggal', 'Referensi/Judul', 'Kategori/Armada', 'Metode/Status', 'Nominal (IDR)'];
+    const headers = ['Tipe', 'Tanggal', 'Referensi/Judul', 'Pemesan', 'Kategori/Armada', 'Metode/Status', 'Nominal (IDR)'];
     const incomeRows = bookings
       .filter((b) => b.status !== 'cancelled')
       .map((b) => [
         'Pendapatan',
         b.startDate,
         b.bookingCode,
+        getBookingCustomerName(b),
         b.vehicleName,
         PAYMENT_METHOD_LABELS[b.paymentMethod]?.label || b.paymentMethod,
         b.totalAmount,
@@ -449,6 +462,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       'Pengeluaran',
       e.date,
       e.title,
+      '-',
       e.category,
       e.vehicleName,
       -e.amount,
@@ -788,86 +802,194 @@ export const AdminView: React.FC<AdminViewProps> = ({
               Belum ada pesanan masuk dari pelanggan.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                  <tr>
-                    <th className="px-4 py-3">Kode</th>
-                    <th className="px-4 py-3">Pelanggan</th>
-                    <th className="px-4 py-3">Armada</th>
-                    <th className="px-4 py-3 text-right">Total</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Lacak</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {bookings.map((b) => (
-                    <tr key={b.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3">
-                        <p className="font-mono text-xs font-semibold text-slate-900">
-                          {b.bookingCode}
+            <>
+              {/* Mobile card layout so Nama Pemesan is always clearly visible */}
+              <div className="md:hidden divide-y divide-slate-100">
+                {bookings.map((b) => {
+                  const customerDisplay = getBookingCustomerName(b);
+                  return (
+                    <div key={b.id} className="p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-medium text-slate-500">Nama Pemesan</p>
+                          <p className="text-base font-bold text-slate-900 break-words">
+                            {customerDisplay}
+                          </p>
+                          {b.customerPhone && (
+                            <p className="text-xs text-slate-600 font-mono mt-0.5">
+                              {b.customerPhone}
+                            </p>
+                          )}
+                          {b.customerEmail && (
+                            <p className="text-[11px] text-slate-500 truncate">
+                              {b.customerEmail}
+                            </p>
+                          )}
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="font-mono text-xs font-semibold text-slate-900">
+                            {b.bookingCode}
+                          </p>
+                          <p className="text-[11px] text-slate-500 tabular-nums">
+                            {formatShortDate(b.startDate)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="text-xs text-slate-600 space-y-1 bg-slate-50 rounded-lg p-3">
+                        <p className="font-semibold text-slate-900">
+                          {b.vehicleName}{' '}
+                          <span className="font-normal text-slate-500">
+                            · {b.withDriver ? `Supir: ${b.driverName}` : 'Lepas Kunci'}
+                          </span>
                         </p>
-                        <p className="text-[11px] text-slate-500 tabular-nums">
-                          {formatShortDate(b.startDate)}
+                        <p>
+                          <span className="font-medium text-slate-700">Jemput:</span>{' '}
+                          {b.pickupLocation || '-'}
                         </p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-slate-900">{b.customerName}</p>
-                        <p className="text-xs text-slate-500 font-mono">{b.customerPhone}</p>
-                        <p className="text-xs text-slate-600 mt-1 max-w-xs">
-                          <span className="font-medium text-slate-700">Jemput:</span> {b.pickupLocation}
+                        <p>
+                          <span className="font-medium text-slate-700">Tujuan:</span>{' '}
+                          {b.dropoffLocation || '-'}
                         </p>
-                        <p className="text-xs text-slate-500 max-w-xs">
-                          <span className="font-medium text-slate-700">Tujuan:</span> {b.dropoffLocation}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <p className="text-sm font-bold tabular-nums text-slate-900">
+                          {formatIDR(b.totalAmount)}
                         </p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-slate-900">{b.vehicleName}</p>
-                        <p className="text-xs text-slate-500">
-                          {b.withDriver ? `Supir: ${b.driverName}` : 'Lepas Kunci'}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900">
-                        {formatIDR(b.totalAmount)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <select
-                          value={b.status}
-                          onChange={async (e) => {
-                            const nextStatus = e.target.value as BookingStatus;
-                            const driver = DEFAULT_DRIVERS[0];
-                            await adminUpdateBookingAndNotify(
-                              b,
-                              nextStatus,
-                              b.withDriver ? b.driverName || driver.name : 'Lepas Kunci',
-                              b.withDriver ? b.driverPhone || driver.phone : '-'
-                            );
-                            setFeedback(`Status ${b.bookingCode} diperbarui ke ${STATUS_LABELS[nextStatus].label} & notifikasi WA dicatat.`);
-                          }}
-                          className="text-xs font-semibold bg-slate-50 border border-slate-200 rounded-md px-2 py-1.5"
-                        >
-                          <option value="confirmed">Dikonfirmasi</option>
-                          <option value="en_route">Supir Menuju</option>
-                          <option value="active">Berlangsung</option>
-                          <option value="completed">Selesai</option>
-                          <option value="cancelled">Dibatalkan</option>
-                        </select>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => onTrackBooking(b)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100 cursor-pointer"
-                        >
-                          <MapPin className="w-3.5 h-3.5" />
-                          GPS
-                        </button>
-                      </td>
+                        <div className="flex items-center gap-2">
+                          <select
+                            value={b.status}
+                            onChange={async (e) => {
+                              const nextStatus = e.target.value as BookingStatus;
+                              const driver = DEFAULT_DRIVERS[0];
+                              await adminUpdateBookingAndNotify(
+                                b,
+                                nextStatus,
+                                b.withDriver ? b.driverName || driver.name : 'Lepas Kunci',
+                                b.withDriver ? b.driverPhone || driver.phone : '-'
+                              );
+                              setFeedback(`Status ${b.bookingCode} diperbarui ke ${STATUS_LABELS[nextStatus].label} & notifikasi WA dicatat.`);
+                            }}
+                            className="text-xs font-semibold bg-slate-50 border border-slate-200 rounded-md px-2 py-1.5"
+                          >
+                            <option value="confirmed">Dikonfirmasi</option>
+                            <option value="en_route">Supir Menuju</option>
+                            <option value="active">Berlangsung</option>
+                            <option value="completed">Selesai</option>
+                            <option value="cancelled">Dibatalkan</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => onTrackBooking(b)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100 cursor-pointer"
+                          >
+                            <MapPin className="w-3.5 h-3.5" />
+                            GPS
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop table layout */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                    <tr>
+                      <th className="px-4 py-3 whitespace-nowrap">Kode</th>
+                      <th className="px-4 py-3 whitespace-nowrap">Nama Pemesan</th>
+                      <th className="px-4 py-3">Armada &amp; Rute</th>
+                      <th className="px-4 py-3 text-right whitespace-nowrap">Total</th>
+                      <th className="px-4 py-3 whitespace-nowrap">Status</th>
+                      <th className="px-4 py-3 text-right whitespace-nowrap">Lacak</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {bookings.map((b) => {
+                      const customerDisplay = getBookingCustomerName(b);
+                      return (
+                        <tr key={b.id} className="hover:bg-slate-50/70 align-top">
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <p className="font-mono text-xs font-semibold text-slate-900">
+                              {b.bookingCode}
+                            </p>
+                            <p className="text-[11px] text-slate-500 tabular-nums">
+                              {formatShortDate(b.startDate)}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 min-w-[200px]">
+                            <p className="font-semibold text-slate-900 break-words">
+                              {customerDisplay}
+                            </p>
+                            <p className="text-xs text-slate-600 font-mono mt-0.5">
+                              {b.customerPhone || '-'}
+                            </p>
+                            {b.customerEmail && (
+                              <p className="text-[11px] text-slate-500 truncate max-w-[220px]">
+                                {b.customerEmail}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 min-w-[220px]">
+                            <p className="font-medium text-slate-900">{b.vehicleName}</p>
+                            <p className="text-xs text-slate-500">
+                              {b.withDriver ? `Supir: ${b.driverName}` : 'Lepas Kunci'}
+                            </p>
+                            <p className="text-xs text-slate-600 mt-1 max-w-xs">
+                              <span className="font-medium text-slate-700">Jemput:</span>{' '}
+                              {b.pickupLocation || '-'}
+                            </p>
+                            <p className="text-xs text-slate-500 max-w-xs">
+                              <span className="font-medium text-slate-700">Tujuan:</span>{' '}
+                              {b.dropoffLocation || '-'}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900 whitespace-nowrap">
+                            {formatIDR(b.totalAmount)}
+                          </td>
+                          <td className="px-4 py-3">
+                            <select
+                              value={b.status}
+                              onChange={async (e) => {
+                                const nextStatus = e.target.value as BookingStatus;
+                                const driver = DEFAULT_DRIVERS[0];
+                                await adminUpdateBookingAndNotify(
+                                  b,
+                                  nextStatus,
+                                  b.withDriver ? b.driverName || driver.name : 'Lepas Kunci',
+                                  b.withDriver ? b.driverPhone || driver.phone : '-'
+                                );
+                                setFeedback(`Status ${b.bookingCode} diperbarui ke ${STATUS_LABELS[nextStatus].label} & notifikasi WA dicatat.`);
+                              }}
+                              className="text-xs font-semibold bg-slate-50 border border-slate-200 rounded-md px-2 py-1.5"
+                            >
+                              <option value="confirmed">Dikonfirmasi</option>
+                              <option value="en_route">Supir Menuju</option>
+                              <option value="active">Berlangsung</option>
+                              <option value="completed">Selesai</option>
+                              <option value="cancelled">Dibatalkan</option>
+                            </select>
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => onTrackBooking(b)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100 cursor-pointer"
+                            >
+                              <MapPin className="w-3.5 h-3.5" />
+                              GPS
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       )}

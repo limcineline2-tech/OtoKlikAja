@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { MessageCircle } from 'lucide-react';
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -344,22 +345,26 @@ function MainApp() {
       <footer className="hidden md:block border-t border-slate-200 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex items-center justify-between gap-4 text-xs text-slate-500">
           <p className="font-medium text-slate-700">OtoKlikAja</p>
-          <div className="flex items-center gap-4">
-            <a
-              href={buildWhatsappUrl(
-                ADMIN_WHATSAPP_NUMBER,
-                'Halo Admin OtoKlikAja, saya ingin bertanya tentang penyewaan kendaraan.'
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-medium text-emerald-700 hover:underline"
-            >
-              WA Admin: {ADMIN_WHATSAPP_DISPLAY}
-            </a>
-            <p>© {new Date().getFullYear()} OtoKlikAja · Manado &amp; Sekitarnya</p>
-          </div>
+          <p>© {new Date().getFullYear()} OtoKlikAja · Manado &amp; Sekitarnya</p>
         </div>
       </footer>
+
+      {!bookingVehicle && (
+        <a
+          href={buildWhatsappUrl(
+            ADMIN_WHATSAPP_NUMBER,
+            'Halo Admin OtoKlikAja, saya ingin bertanya tentang penyewaan kendaraan.'
+          )}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`Chat Admin WhatsApp (${ADMIN_WHATSAPP_DISPLAY})`}
+          aria-label={`Chat Admin via WhatsApp di ${ADMIN_WHATSAPP_DISPLAY}`}
+          className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:right-6 md:bottom-6 z-30 inline-flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-900/20 hover:bg-emerald-700 active:scale-95 transition-all"
+        >
+          <MessageCircle className="w-5 h-5 shrink-0" />
+          <span>Chat Admin</span>
+        </a>
+      )}
 
       {bookingVehicle && (
         <BookingModal
