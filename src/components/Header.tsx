@@ -11,6 +11,7 @@ import {
 import type { User } from 'firebase/auth';
 import { UserProfile } from '../types';
 import { GoogleGlyph } from './GoogleGlyph';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export type AppView = 'fleet' | 'tracking' | 'orders' | 'partner' | 'admin';
 
@@ -108,13 +109,21 @@ export const Header: React.FC<HeaderProps> = ({
     <>
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200 h-14">
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-6">
-          {/* Zone 1: Single text brand wordmark */}
+          {/* Zone 1: Brand logo mark + wordmark */}
           <button
             type="button"
             onClick={() => onNavigate('fleet')}
-            className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 font-display text-lg font-bold tracking-tight whitespace-nowrap shrink-0 cursor-pointer"
           >
-            OtoKlikAja
+            <img
+              src="/logo-mark.png"
+              alt="Logo SewaKlikAja"
+              className="w-8 h-8 object-contain shrink-0"
+            />
+            <span>
+              <span className="text-slate-900">SewaKlik</span>
+              <span className="text-[#607962]">Aja</span>
+            </span>
           </button>
 
           {/* Zone 2: clean single-line text nav links (Desktop) */}
@@ -138,8 +147,9 @@ export const Header: React.FC<HeaderProps> = ({
             ))}
           </nav>
 
-          {/* Zone 3: 1 primary action (Auth menu for guests, Sign out for signed-in users) */}
-          <div className="flex items-center shrink-0 relative" ref={menuRef}>
+          {/* Zone 3: Install App (when available) + primary auth action */}
+          <div className="flex items-center gap-2 shrink-0 relative" ref={menuRef}>
+            <PWAInstallButton />
             {authLoading ? (
               <div className="h-9 w-28 rounded-lg bg-slate-100 animate-pulse" />
             ) : user ? (

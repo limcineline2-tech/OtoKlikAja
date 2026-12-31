@@ -93,7 +93,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 shrink-0">
           <div className="min-w-0 pr-3">
             <p className="text-xs text-slate-500 truncate">
-              {vehicle.category} · {vehicle.ownerName || 'Mitra OtoKlikAja'}
+              {vehicle.category} · {vehicle.ownerName || 'Mitra SewaKlikAja'}
             </p>
             <h2 className="font-display text-lg font-bold text-slate-900 truncate">
               {vehicle.name}

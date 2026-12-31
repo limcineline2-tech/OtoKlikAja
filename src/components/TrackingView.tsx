@@ -389,7 +389,7 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
         </h1>
         <p className="text-sm text-slate-600 leading-relaxed">
           {userSignedIn
-            ? 'Fitur pelacakan posisi kurir pengantaran secara real-time hanya dapat diakses oleh akun administrator OtoKlikAja (limcineline2@gmail.com).'
+            ? 'Fitur pelacakan posisi kurir pengantaran secara real-time hanya dapat diakses oleh akun administrator SewaKlikAja (limcineline2@gmail.com).'
             : 'Silakan masuk menggunakan akun administrator (limcineline2@gmail.com) untuk membuka peta pelacakan pengantaran barang secara real-time.'}
         </p>
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -621,7 +621,7 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
                 <a
                   href={buildWhatsappUrl(
                     driverPhoneDisplay,
-                    `Halo ${driverNameDisplay}, saya ingin menanyakan posisi pengantaran barang untuk pesanan ${activeBooking?.bookingCode || 'OtoKlikAja'}.`
+                    `Halo ${driverNameDisplay}, saya ingin menanyakan posisi pengantaran barang untuk pesanan ${activeBooking?.bookingCode || 'SewaKlikAja'}.`
                   )}
                   target="_blank"
                   rel="noopener noreferrer"

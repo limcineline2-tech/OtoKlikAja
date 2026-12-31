@@ -39,7 +39,7 @@ export function buildWhatsappMessage(
         `Alamat Antar / Ambil: ${booking.pickupLocation}`,
         `Catatan Lokasi: ${booking.dropoffLocation}`,
         '',
-        'Tim operasional OtoKlikAja akan mengoordinasikan serah terima barang Anda melalui WhatsApp.',
+        'Tim operasional SewaKlikAja akan mengoordinasikan serah terima barang Anda melalui WhatsApp.',
       ].join('\n');
     case 'driver_arriving':
       return [
@@ -50,7 +50,7 @@ export function buildWhatsappMessage(
         `Catatan: ${booking.dropoffLocation}`,
         `Kontak Kurir: ${booking.driverPhone}`,
         '',
-        'Mohon bersiap menerima barang Anda. Terima kasih telah menyewa di OtoKlikAja.',
+        'Mohon bersiap menerima barang Anda. Terima kasih telah menyewa di SewaKlikAja.',
       ].join('\n');
     case 'trip_completed':
       return [
@@ -60,11 +60,11 @@ export function buildWhatsappMessage(
         `Periode: ${formatShortDate(booking.startDate)} - ${formatShortDate(booking.endDate)} (${booking.days} hari)`,
         `Total Dibayar: ${formatIDR(booking.totalAmount)}`,
         '',
-        'Sampai jumpa di penyewaan alat & barang berikutnya bersama OtoKlikAja.',
+        'Sampai jumpa di penyewaan alat & barang berikutnya bersama SewaKlikAja.',
       ].join('\n');
     case 'payment_receipt':
       return [
-        `Bukti Pembayaran Lunas — OtoKlikAja`,
+        `Bukti Pembayaran Lunas — SewaKlikAja`,
         `Kode Pesanan: *${booking.bookingCode}*`,
         `Nama: ${booking.customerName}`,
         `Metode: ${paymentLabel}`,
@@ -75,7 +75,7 @@ export function buildWhatsappMessage(
     case 'booking_confirmed':
     default:
       return [
-        `Konfirmasi Pesanan *OtoKlikAja*`,
+        `Konfirmasi Pesanan *SewaKlikAja*`,
         `Kode Pesanan: *${booking.bookingCode}*`,
         '',
         `Halo ${booking.customerName}, pembayaran instan Anda sebesar *${formatIDR(booking.totalAmount)}* (${paymentLabel}) telah *LUNAS*.`,
@@ -86,7 +86,7 @@ export function buildWhatsappMessage(
         `Catatan: ${booking.dropoffLocation}`,
         driverLine,
         '',
-        `Mohon konfirmasi bukti pembayaran ke WhatsApp Admin OtoKlikAja (${ADMIN_WHATSAPP_DISPLAY}). Tim kami akan segera menyiapkan barang sewaan Anda.`,
+        `Mohon konfirmasi bukti pembayaran ke WhatsApp Admin SewaKlikAja (${ADMIN_WHATSAPP_DISPLAY}). Tim kami akan segera menyiapkan barang sewaan Anda.`,
       ].join('\n');
   }
 }

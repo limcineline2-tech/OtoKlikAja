@@ -112,7 +112,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
     return (
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 text-center">
         <h1 className="font-display text-2xl font-bold text-slate-900 mb-2">
-          Console Penyewa OtoKlikAja
+          Console Penyewa SewaKlikAja
         </h1>
         <p className="text-sm text-slate-600 mb-6">
           Masuk dengan akun Google penyewa untuk melihat riwayat sewa, barang favorit, notifikasi WhatsApp, ulasan, dan profil Anda.
@@ -467,7 +467,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                 </div>
                 <div className="p-4 flex flex-col flex-1 gap-2">
                   <p className="text-xs text-slate-500">
-                    {item.category} · {item.ownerName || 'Mitra OtoKlikAja'}
+                    {item.category} · {item.ownerName || 'Mitra SewaKlikAja'}
                   </p>
                   <h3 className="font-display text-base font-semibold text-slate-900">
                     {item.name}

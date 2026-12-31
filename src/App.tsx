@@ -57,6 +57,7 @@ import { TrackingView } from './components/TrackingView';
 import { OrdersView } from './components/OrdersView';
 import { PartnerConsoleView } from './components/PartnerConsoleView';
 import { AdminView } from './components/AdminView';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   ADMIN_WHATSAPP_DISPLAY,
   ADMIN_WHATSAPP_NUMBER,
@@ -558,16 +559,28 @@ function MainApp() {
 
       <footer className="hidden md:block border-t border-slate-200 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex items-center justify-between gap-4 text-xs text-slate-500">
-          <p className="font-medium text-slate-700">OtoKlikAja</p>
-          <p>© {new Date().getFullYear()} OtoKlikAja · Manado &amp; Sekitarnya</p>
+          <div className="inline-flex items-center gap-2 font-display font-bold text-sm">
+            <img
+              src="/logo-mark.png"
+              alt="Logo SewaKlikAja"
+              className="w-6 h-6 object-contain shrink-0"
+            />
+            <span>
+              <span className="text-slate-900">SewaKlik</span>
+              <span className="text-[#607962]">Aja</span>
+            </span>
+          </div>
+          <p>© {new Date().getFullYear()} SewaKlikAja · Manado &amp; Sekitarnya</p>
         </div>
       </footer>
+
+      <OfflineIndicator />
 
       {!anyModalOpen && (
         <a
           href={buildWhatsappUrl(
             ADMIN_WHATSAPP_NUMBER,
-            'Halo Admin OtoKlikAja, saya ingin bertanya tentang penyewaan alat atau barang.'
+            'Halo Admin SewaKlikAja, saya ingin bertanya tentang penyewaan alat atau barang.'
           )}
           target="_blank"
           rel="noopener noreferrer"

@@ -230,9 +230,9 @@ export const FleetView: React.FC<FleetViewProps> = ({
             <div className="relative h-56 sm:h-72 lg:h-full lg:min-h-[380px] w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
               <VehicleImage
                 src={HERO_IMAGE_URL}
-                alt="Koleksi alat dan barang sewa OtoKlikAja Manado"
+                alt="Koleksi alat dan barang sewa SewaKlikAja Manado"
                 className="w-full h-full object-cover object-center"
-                fallbackLabel="OtoKlikAja"
+                fallbackLabel="SewaKlikAja"
               />
               <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-slate-950/75 via-slate-950/30 to-transparent flex items-end p-4 sm:p-5">
                 <div className="text-white">
@@ -546,7 +546,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                       <span className="inline-flex items-center gap-1 truncate">
                         <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
                         <span className="truncate">
-                          {item.ownerName || 'Mitra OtoKlikAja'}
+                          {item.ownerName || 'Mitra SewaKlikAja'}
                         </span>
                       </span>
                     </div>

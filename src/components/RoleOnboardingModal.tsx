@@ -173,21 +173,28 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
       className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Masuk atau Daftar Akun OtoKlikAja"
+      aria-label="Masuk atau Daftar Akun SewaKlikAja"
     >
       <div className="bg-white w-full sm:max-w-2xl max-h-[92vh] sm:max-h-[88vh] rounded-t-2xl sm:rounded-xl border border-slate-200 flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 shrink-0">
-          <div>
-            <h2 className="font-display text-lg font-bold text-slate-900">
-              {authMode === 'login'
-                ? `Masuk sebagai ${roleLabel}`
-                : selectedRole === 'partner'
-                  ? 'Daftar Akun Mitra Baru'
-                  : 'Daftar Akun Penyewa Baru'}
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Masuk atau daftar dengan akun Gmail. Akun Penyewa dan Mitra dipisahkan agar transaksi &amp; toko tetap rapi.
-            </p>
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src="/logo-mark.png"
+              alt="Logo SewaKlikAja"
+              className="w-9 h-9 object-contain shrink-0"
+            />
+            <div className="min-w-0">
+              <h2 className="font-display text-lg font-bold text-slate-900 truncate">
+                {authMode === 'login'
+                  ? `Masuk sebagai ${roleLabel}`
+                  : selectedRole === 'partner'
+                    ? 'Daftar Akun Mitra Baru'
+                    : 'Daftar Akun Penyewa Baru'}
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Masuk atau daftar dengan akun Gmail. Akun Penyewa dan Mitra dipisahkan agar transaksi &amp; toko tetap rapi.
+              </p>
+            </div>
           </div>
           {allowClose && (
             <button
@@ -290,7 +297,7 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
                     Akun Google ini sudah terdaftar sebagai {existingRoleLabel}
                   </p>
                   <p className="text-xs text-amber-900 leading-relaxed">
-                    Sesuai aturan marketplace OtoKlikAja, akun Penyewa dan akun Mitra dipisahkan. Email{' '}
+                    Sesuai aturan marketplace SewaKlikAja, akun Penyewa dan akun Mitra dipisahkan. Email{' '}
                     <span className="font-medium">{existingProfile?.email}</span> tidak dapat dipakai sebagai{' '}
                     {roleLabel}. Silakan keluar dan gunakan akun Gmail berbeda untuk peran {roleLabel}.
                   </p>
@@ -508,7 +515,7 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
 
               {selectedRole === 'partner' && (
                 <p className="text-xs text-teal-800 bg-teal-50 border border-teal-200 rounded-lg px-3.5 py-2.5">
-                  Mitra yang mendaftar langsung aktif tanpa menunggu persetujuan — barang yang Anda tambahkan akan langsung tayang di Beranda OtoKlikAja.
+                  Mitra yang mendaftar langsung aktif tanpa menunggu persetujuan — barang yang Anda tambahkan akan langsung tayang di Beranda SewaKlikAja.
                 </p>
               )}
 

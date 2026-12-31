@@ -167,7 +167,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [itemCategory, setItemCategory] = useState<VehicleCategory>('Kamera & Studio');
   const [itemCondition, setItemCondition] = useState<ItemCondition>('Sangat Baik');
   const [itemStock, setItemStock] = useState(1);
-  const [itemOwnerName, setItemOwnerName] = useState('OtoKlikAja Manado');
+  const [itemOwnerName, setItemOwnerName] = useState('SewaKlikAja Manado');
   const [itemLocationLabel, setItemLocationLabel] = useState(MANADO_DEFAULT_ROUTE.pickup.label);
   const [itemLocationLat, setItemLocationLat] = useState(MANADO_DEFAULT_ROUTE.pickup.lat);
   const [itemLocationLng, setItemLocationLng] = useState(MANADO_DEFAULT_ROUTE.pickup.lng);
@@ -194,7 +194,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     setItemCategory('Kamera & Studio');
     setItemCondition('Sangat Baik');
     setItemStock(1);
-    setItemOwnerName('OtoKlikAja Manado');
+    setItemOwnerName('SewaKlikAja Manado');
     setItemRate(150000);
     setItemDeliveryFee(25000);
     setItemDeposit(200000);
@@ -274,7 +274,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     return (
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-16 text-center">
         <h1 className="font-display text-2xl font-bold text-slate-900 mb-2">
-          Panel Administrator OtoKlikAja
+          Panel Administrator SewaKlikAja
         </h1>
         <p className="text-sm text-slate-600 mb-6 leading-relaxed">
           {userSignedIn
@@ -385,7 +385,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
           condition: itemCondition,
           stock: Math.max(0, Math.min(999, Number(itemStock) || 1)),
           deposit: Math.max(0, Number(itemDeposit) || 0),
-          ownerName: itemOwnerName.trim() || 'OtoKlikAja Manado',
+          ownerName: itemOwnerName.trim() || 'SewaKlikAja Manado',
           transmission: 'Otomatis',
           seats: 1,
           luggage: 1,
@@ -578,7 +578,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       0,
       0,
     ]);
-    downloadCSV('Laporan-Keuangan-OtoKlikAja.csv', headers, [...incomeRows, ...expenseRows]);
+    downloadCSV('Laporan-Keuangan-SewaKlikAja.csv', headers, [...incomeRows, ...expenseRows]);
   };
 
   return (
@@ -1094,7 +1094,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       <a
                         href={buildWhatsappUrl(
                           p.whatsappPhone,
-                          `Halo ${p.storeName}, kami dari Admin OtoKlikAja Manado.`
+                          `Halo ${p.storeName}, kami dari Admin SewaKlikAja Manado.`
                         )}
                         target="_blank"
                         rel="noopener noreferrer"

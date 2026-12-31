@@ -201,12 +201,12 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-16 text-center space-y-4">
         <Store className="w-10 h-10 text-teal-700 mx-auto" />
         <h1 className="font-display text-2xl font-bold text-slate-900">
-          Console Mitra OtoKlikAja
+          Console Mitra SewaKlikAja
         </h1>
         <p className="text-sm text-slate-600 leading-relaxed">
           {userSignedIn && userProfile?.role === 'customer'
             ? 'Akun Anda saat ini terdaftar sebagai Penyewa. Sesuai aturan pemisahan peran, silakan daftar sebagai Mitra menggunakan akun Google berbeda untuk mulai menyewakan barang.'
-            : 'Daftarkan toko sewa Anda secara gratis dan langsung tayang di Beranda OtoKlikAja Manado. Kelola stok, jadwal blokir, pesanan masuk, serta pantau komisi secara transparan.'}
+            : 'Daftarkan toko sewa Anda secara gratis dan langsung tayang di Beranda SewaKlikAja Manado. Kelola stok, jadwal blokir, pesanan masuk, serta pantau komisi secara transparan.'}
         </p>
         <button
           type="button"
@@ -514,7 +514,7 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
                 Belum ada barang di toko Anda
               </p>
               <p className="text-sm text-slate-600">
-                Tambahkan alat atau barang pertama Anda — barang akan langsung tampil di Beranda OtoKlikAja.
+                Tambahkan alat atau barang pertama Anda — barang akan langsung tampil di Beranda SewaKlikAja.
               </p>
               <button
                 type="button"
@@ -808,7 +808,7 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
                       <a
                         href={buildWhatsappUrl(
                           b.customerPhone,
-                          `Halo ${b.customerName}, kami dari ${partnerStore?.storeName || 'Mitra OtoKlikAja'} terkait pesanan ${b.bookingCode} (${b.vehicleName}).`
+                          `Halo ${b.customerName}, kami dari ${partnerStore?.storeName || 'Mitra SewaKlikAja'} terkait pesanan ${b.bookingCode} (${b.vehicleName}).`
                         )}
                         target="_blank"
                         rel="noopener noreferrer"

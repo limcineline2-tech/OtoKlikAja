@@ -2,7 +2,7 @@
   "entities": {
     "Vehicle": {
       "title": "Vehicle",
-      "description": "Data katalog barang dan alat sewa pada marketplace OtoKlikAja yang dikelola admin atau mitra pemilik barang.",
+      "description": "Data katalog barang dan alat sewa pada marketplace SewaKlikAja yang dikelola admin atau mitra pemilik barang.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },

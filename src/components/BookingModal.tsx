@@ -106,7 +106,7 @@ const QrisPaymentCard: React.FC<{
           QRIS
         </span>
         <span className="text-[10px] font-semibold text-teal-800 tracking-wide">
-          OTOKLIKAJA MANADO
+          SEWAKLIKAJA MANADO
         </span>
       </div>
 
@@ -115,7 +115,7 @@ const QrisPaymentCard: React.FC<{
           viewBox="0 0 29 29"
           className="w-48 h-48 sm:w-52 sm:h-52 block"
           shapeRendering="crispEdges"
-          aria-label="Kode QRIS pembayaran OtoKlikAja"
+          aria-label="Kode QRIS pembayaran SewaKlikAja"
         >
           <rect x="0" y="0" width="29" height="29" fill="#ffffff" />
           <rect x="2" y="2" width="7" height="7" fill="#0f172a" />
@@ -243,7 +243,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const totalAmount = basePrice + deliveryFee + protectionFee;
 
   const prePaymentWaMessage = [
-    `Halo Admin OtoKlikAja (${ADMIN_WHATSAPP_DISPLAY}), saya ingin konfirmasi pembayaran sewa:`,
+    `Halo Admin SewaKlikAja (${ADMIN_WHATSAPP_DISPLAY}), saya ingin konfirmasi pembayaran sewa:`,
     '',
     `Ref Pembayaran: *${paymentRef}*`,
     `Nama: ${customerName || '-'}`,
@@ -548,7 +548,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     <p className="text-sm font-medium text-slate-700 mt-0.5">
                       {paymentMethod === 'CARD'
                         ? 'Verifikasi pembayaran kartu kredit / debit instan'
-                        : 'Nomor Pembayaran / Merchant OtoKlikAja'}
+                        : 'Nomor Pembayaran / Merchant SewaKlikAja'}
                     </p>
                   </div>
 
@@ -614,7 +614,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-xs text-slate-500">
-                    {vehicle.category} · {vehicle.condition || 'Sangat Baik'} · {vehicle.ownerName || 'Mitra OtoKlikAja'}
+                    {vehicle.category} · {vehicle.condition || 'Sangat Baik'} · {vehicle.ownerName || 'Mitra SewaKlikAja'}
                   </p>
                   <p className="font-display text-base font-bold text-slate-900 truncate">
                     {vehicle.name}
