@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -66,6 +66,8 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
   const [signingIn, setSigningIn] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const lastPrefilledUidRef = useRef<string | null>(user?.uid ?? null);
+
   useEffect(() => {
     setAuthMode(initialMode);
   }, [initialMode]);
@@ -74,11 +76,18 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
     setSelectedRole(initialRole);
   }, [initialRole]);
 
+  // Prefill name only once when a Google account connects/changes, never fight user edits
   useEffect(() => {
-    if (user?.displayName && !displayName) {
-      setDisplayName(user.displayName);
+    const nextUid = user?.uid ?? null;
+    if (nextUid && nextUid !== lastPrefilledUidRef.current) {
+      lastPrefilledUidRef.current = nextUid;
+      if (user?.displayName) {
+        setDisplayName((prev) => prev || user.displayName || '');
+      }
+    } else if (!nextUid) {
+      lastPrefilledUidRef.current = null;
     }
-  }, [user?.displayName, displayName]);
+  }, [user?.uid, user?.displayName]);
 
   // If a signed-in Google user has no profile yet while in Login mode, smoothly prompt them to finish Signup
   useEffect(() => {
