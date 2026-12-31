@@ -122,7 +122,7 @@ export const Header: React.FC<HeaderProps> = ({
             />
             <span>
               <span className="text-slate-900">SewaKlik</span>
-              <span className="text-[#607962]">Aja</span>
+              <span className="text-teal-700">Aja</span>
             </span>
           </button>
 

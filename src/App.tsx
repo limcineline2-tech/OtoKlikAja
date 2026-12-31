@@ -58,6 +58,7 @@ import { OrdersView } from './components/OrdersView';
 import { PartnerConsoleView } from './components/PartnerConsoleView';
 import { AdminView } from './components/AdminView';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import {
   ADMIN_WHATSAPP_DISPLAY,
   ADMIN_WHATSAPP_NUMBER,
@@ -430,7 +431,7 @@ function MainApp() {
         </div>
       )}
 
-      <main className="flex-1 pb-16 md:pb-0">
+      <main className="flex-1">
         {activeView === 'fleet' && (
           <FleetView
             vehicles={vehicles}
@@ -557,22 +558,26 @@ function MainApp() {
         )}
       </main>
 
-      <footer className="hidden md:block border-t border-slate-200 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex items-center justify-between gap-4 text-xs text-slate-500">
-          <div className="inline-flex items-center gap-2 font-display font-bold text-sm">
-            <img
-              src="/logo-mark.png"
-              alt="Logo SewaKlikAja"
-              className="w-6 h-6 object-contain shrink-0"
-            />
-            <span>
-              <span className="text-slate-900">SewaKlik</span>
-              <span className="text-[#607962]">Aja</span>
-            </span>
+      <div className="pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:pb-0">
+        <PWAInstallButton variant="bottom" />
+
+        <footer className="border-t border-slate-200 bg-white">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 pb-16 md:pb-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+            <div className="inline-flex items-center gap-2 font-display font-bold text-sm">
+              <img
+                src="/logo-mark.png"
+                alt="Logo SewaKlikAja"
+                className="w-6 h-6 object-contain shrink-0"
+              />
+              <span>
+                <span className="text-slate-900">SewaKlik</span>
+                <span className="text-teal-700">Aja</span>
+              </span>
+            </div>
+            <p>© {new Date().getFullYear()} SewaKlikAja · Manado &amp; Sekitarnya</p>
           </div>
-          <p>© {new Date().getFullYear()} SewaKlikAja · Manado &amp; Sekitarnya</p>
-        </div>
-      </footer>
+        </footer>
+      </div>
 
       <OfflineIndicator />
 

@@ -26,7 +26,7 @@ export default defineConfig(() => {
           description:
             'Marketplace sewa alat dan barang terpercaya di Manado & sekitarnya. Kamera, tenda camping, sound system, perkakas proyek, hingga proyektor.',
           lang: 'id',
-          theme_color: '#607962',
+          theme_color: '#0f766e',
           background_color: '#F7F6F4',
           display: 'standalone',
           orientation: 'portrait',
