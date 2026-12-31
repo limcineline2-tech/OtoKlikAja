@@ -621,11 +621,11 @@ function MainApp() {
         )}
       </main>
 
-      <div className="pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:pb-0">
+      <div className="pb-[env(safe-area-inset-bottom)]">
         <PWAInstallButton variant="bottom" />
 
         <footer className="border-t border-slate-200 bg-white">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 pb-16 md:pb-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 pb-28 sm:pb-24 md:py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
             <div className="inline-flex items-center gap-2 font-display font-bold text-sm">
               <img
                 src="/logo-mark.png"
@@ -654,7 +654,7 @@ function MainApp() {
           rel="noopener noreferrer"
           title={`Chat Admin WhatsApp (${ADMIN_WHATSAPP_DISPLAY})`}
           aria-label={`Chat Admin via WhatsApp di ${ADMIN_WHATSAPP_DISPLAY}`}
-          className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:right-6 md:bottom-6 z-30 inline-flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-900/20 hover:bg-emerald-700 active:scale-95 transition-all"
+          className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:right-6 md:bottom-6 z-30 inline-flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-900/20 hover:bg-emerald-700 active:scale-95 transition-all"
         >
           <MessageCircle className="w-5 h-5 shrink-0" />
           <span>Chat Admin</span>

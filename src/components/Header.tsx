@@ -107,8 +107,8 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200 h-14">
-        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-6">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200">
+        <div className="max-w-7xl mx-auto h-14 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-6">
           {/* Zone 1: Brand logo mark + wordmark */}
           <button
             type="button"
@@ -280,48 +280,44 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
         </div>
-      </header>
 
-      {/* Mobile Thumb Bottom Navigation Bar */}
-      <nav
-        aria-label="Navigasi ponsel"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 h-14 pb-[env(safe-area-inset-bottom)]"
-      >
-        <div
-          className={`grid h-full ${
-            visibleItems.length === 1
-              ? 'grid-cols-1'
-              : visibleItems.length === 3
-                ? 'grid-cols-3'
-                : visibleItems.length === 4
-                  ? 'grid-cols-4'
-                  : 'grid-cols-2'
-          }`}
+        {/* Mobile Navigation Bar (inside sticky header so bottom watermarks never cover it) */}
+        <nav
+          aria-label="Navigasi ponsel"
+          className="md:hidden border-t border-slate-100 bg-white/95"
         >
-          {visibleItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={item.onClick}
-                className={`flex flex-col items-center justify-center min-h-[44px] transition-colors cursor-pointer ${
-                  item.active ? 'text-teal-700' : 'text-slate-500'
-                }`}
-              >
-                <Icon className={`w-5 h-5 ${item.active ? 'stroke-[2.25]' : 'stroke-[1.75]'}`} />
-                <span
-                  className={`text-[11px] leading-tight mt-0.5 whitespace-nowrap ${
-                    item.active ? 'font-semibold' : 'font-medium'
+          <div
+            className={`grid ${
+              visibleItems.length === 1
+                ? 'grid-cols-1'
+                : visibleItems.length === 3
+                  ? 'grid-cols-3'
+                  : visibleItems.length === 4
+                    ? 'grid-cols-4'
+                    : 'grid-cols-2'
+            }`}
+          >
+            {visibleItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={item.onClick}
+                  className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2 text-xs transition-colors cursor-pointer border-b-2 ${
+                    item.active
+                      ? 'text-teal-700 border-teal-700 font-semibold bg-teal-50/40'
+                      : 'text-slate-600 border-transparent font-medium hover:text-slate-900'
                   }`}
                 >
-                  {item.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="whitespace-nowrap">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      </header>
     </>
   );
 };
