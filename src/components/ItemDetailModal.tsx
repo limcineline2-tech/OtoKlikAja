@@ -83,12 +83,12 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[9999] bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-3 pb-20 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`Detail ${vehicle.name}`}
     >
-      <div className="bg-white w-full sm:max-w-4xl max-h-[92vh] sm:max-h-[90vh] rounded-t-2xl sm:rounded-xl border border-slate-200 flex flex-col overflow-hidden">
+      <div className="bg-white w-full sm:max-w-4xl max-h-[82vh] sm:max-h-[90vh] rounded-2xl sm:rounded-xl border border-slate-200 flex flex-col overflow-hidden shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 shrink-0">
           <div className="min-w-0 pr-3">

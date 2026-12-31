@@ -26,12 +26,12 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
   const guideModal = showGuide ? (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-0 sm:p-4"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-3 pb-20 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Panduan install aplikasi SewaKlikAja"
     >
-      <div className="w-full sm:max-w-sm rounded-t-2xl sm:rounded-xl bg-white p-5 border border-slate-200 shadow-xl space-y-4">
+      <div className="w-full sm:max-w-sm rounded-2xl sm:rounded-xl bg-white p-5 border border-slate-200 shadow-2xl space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <img

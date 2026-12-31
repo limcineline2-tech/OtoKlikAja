@@ -173,12 +173,12 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[9999] bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-3 pb-20 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Masuk atau Daftar Akun SewaKlikAja"
     >
-      <div className="bg-white w-full sm:max-w-2xl max-h-[92vh] sm:max-h-[88vh] rounded-t-2xl sm:rounded-xl border border-slate-200 flex flex-col overflow-hidden">
+      <div className="bg-white w-full sm:max-w-2xl max-h-[82vh] sm:max-h-[88vh] rounded-2xl sm:rounded-xl border border-slate-200 flex flex-col overflow-hidden shadow-2xl">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <img
@@ -595,12 +595,12 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
         </div>
 
         {!isRoleConflict && !isAlreadyMatchingRole && authMode === 'signup' && (
-          <div className="px-5 py-4 border-t border-slate-200 bg-white flex items-center justify-end gap-2 shrink-0">
+          <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-t border-slate-200 bg-white flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 shrink-0">
             {allowClose && (
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[42px] px-4 py-2 text-sm text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
+                className="w-full sm:w-auto min-h-[42px] px-4 py-2 text-sm text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
               >
                 Nanti Saja
               </button>
@@ -610,7 +610,7 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
                 type="button"
                 disabled={signingIn}
                 onClick={() => void handleGoogleLogin()}
-                className="min-h-[44px] px-5 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors inline-flex items-center gap-2 disabled:opacity-60 cursor-pointer"
+                className="w-full sm:w-auto min-h-[44px] px-5 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors inline-flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
               >
                 {signingIn ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -626,7 +626,7 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
                 type="submit"
                 form="role-onboarding-form"
                 disabled={submitting}
-                className="min-h-[44px] px-5 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors inline-flex items-center gap-2 disabled:opacity-60 cursor-pointer"
+                className="w-full sm:w-auto min-h-[44px] px-5 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors inline-flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
               >
                 {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>
