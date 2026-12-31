@@ -110,14 +110,17 @@ export async function registerCustomerProfile(
   const uid = sanitizeId(user.uid);
   const isAdminEmail =
     user.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+  const cleanAddress = data.address.trim().slice(0, 200);
   const profile: Omit<UserProfile, 'createdAt' | 'updatedAt'> = {
     uid,
     displayName: (data.displayName.trim() || user.displayName || user.email.split('@')[0]).slice(0, 100),
     email: user.email.slice(0, 150),
     phone: data.phone.trim().slice(0, 24),
     city: 'Jakarta',
-    address: data.address.trim().slice(0, 200),
+    address: cleanAddress,
+    customerAddress: cleanAddress,
     role: isAdminEmail ? 'admin' : 'customer',
+    isCustomer: true,
   };
   try {
     await setDoc(doc(db, 'users', uid), {
@@ -128,6 +131,34 @@ export async function registerCustomerProfile(
     return profile;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `users/${uid}`);
+  }
+}
+
+export async function activateCustomerRole(
+  existingProfile: UserProfile,
+  data: { displayName: string; phone: string; address: string }
+): Promise<UserProfile> {
+  const uid = sanitizeId(existingProfile.uid);
+  const cleanName = (data.displayName.trim() || existingProfile.displayName).slice(0, 100);
+  const cleanPhone = (data.phone.trim() || existingProfile.phone).slice(0, 24);
+  const cleanAddress = data.address.trim().slice(0, 200);
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      displayName: cleanName,
+      phone: cleanPhone,
+      customerAddress: cleanAddress,
+      isCustomer: true,
+      updatedAt: serverTimestamp(),
+    });
+    return {
+      ...existingProfile,
+      displayName: cleanName,
+      phone: cleanPhone,
+      customerAddress: cleanAddress,
+      isCustomer: true,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
   }
 }
 
@@ -160,6 +191,7 @@ export async function registerPartnerStore(
     address: cleanLabel,
     storeName: cleanStoreName,
     role: isAdminEmail ? 'admin' : 'partner',
+    isCustomer: false,
   };
 
   const partner: Omit<PartnerStore, 'createdAt' | 'updatedAt'> = {
@@ -194,14 +226,18 @@ export async function registerPartnerStore(
 
 export async function updateCustomerProfile(
   uid: string,
-  data: { displayName: string; phone: string; address: string }
+  data: { displayName: string; phone: string; address: string },
+  preserveStoreAddress = false
 ): Promise<void> {
   const safeUid = sanitizeId(uid);
+  const cleanAddress = data.address.trim().slice(0, 200);
   try {
     await updateDoc(doc(db, 'users', safeUid), {
       displayName: data.displayName.trim().slice(0, 100),
       phone: data.phone.trim().slice(0, 24),
-      address: data.address.trim().slice(0, 200),
+      ...(preserveStoreAddress
+        ? { customerAddress: cleanAddress }
+        : { address: cleanAddress, customerAddress: cleanAddress }),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

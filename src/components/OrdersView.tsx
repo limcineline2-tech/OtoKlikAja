@@ -14,6 +14,7 @@ import {
 import {
   Booking,
   BookingStatus,
+  hasCustomerAccess,
   PAYMENT_METHOD_LABELS,
   Review,
   STATUS_LABELS,
@@ -48,6 +49,7 @@ interface OrdersViewProps {
   onTrackBooking: (booking: Booking) => void;
   onGoToFleet: () => void;
   onGoToPartner: () => void;
+  onOpenCustomerSignup?: () => void;
   onBookVehicle: (vehicle: Vehicle) => void;
   onToggleFavorite: (vehicleId: string) => void;
   onReviewSubmitted: () => Promise<void>;
@@ -67,6 +69,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   onSignIn,
   onGoToFleet,
   onGoToPartner,
+  onOpenCustomerSignup,
   onBookVehicle,
   onToggleFavorite,
   onReviewSubmitted,
@@ -86,16 +89,22 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   const [submittingReview, setSubmittingReview] = useState(false);
   const [reviewError, setReviewError] = useState('');
 
+  const isDualRolePartner = userProfile?.role === 'partner' && hasCustomerAccess(userProfile);
+
   // Profile form state
   const [profName, setProfName] = useState(userProfile?.displayName || '');
   const [profPhone, setProfPhone] = useState(userProfile?.phone || '');
-  const [profAddress, setProfAddress] = useState(userProfile?.address || '');
+  const [profAddress, setProfAddress] = useState(
+    userProfile?.customerAddress || (userProfile?.role === 'partner' ? '' : userProfile?.address) || ''
+  );
   const [savingProfile, setSavingProfile] = useState(false);
 
   useEffect(() => {
     setProfName(userProfile?.displayName || '');
     setProfPhone(userProfile?.phone || '');
-    setProfAddress(userProfile?.address || '');
+    setProfAddress(
+      userProfile?.customerAddress || (userProfile?.role === 'partner' ? '' : userProfile?.address) || ''
+    );
   }, [userProfile]);
 
   const filteredBookings = useMemo(() => {
@@ -128,23 +137,34 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
     );
   }
 
-  if (userProfile?.role === 'partner') {
+  if (userProfile?.role === 'partner' && !hasCustomerAccess(userProfile)) {
     return (
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-16 text-center space-y-4">
         <Store className="w-10 h-10 text-teal-700 mx-auto" />
         <h1 className="font-display text-2xl font-bold text-slate-900">
           Akun Ini Terdaftar sebagai Mitra
         </h1>
-        <p className="text-sm text-slate-600">
-          Akun Penyewa dan Mitra dipisahkan. Buka Console Mitra untuk mengelola barang sewa, kalender blokir, dan pesanan masuk toko Anda.
+        <p className="text-sm text-slate-600 leading-relaxed">
+          Anda dapat langsung mengaktifkan peran <strong>Penyewa</strong> pada akun Gmail yang sama untuk mulai menyewa barang, menyimpan favorit, dan melihat riwayat pesanan.
         </p>
-        <button
-          type="button"
-          onClick={onGoToPartner}
-          className="min-h-[44px] px-6 py-2.5 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 cursor-pointer"
-        >
-          Buka Console Mitra
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+          {onOpenCustomerSignup && (
+            <button
+              type="button"
+              onClick={onOpenCustomerSignup}
+              className="min-h-[44px] px-6 py-2.5 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 cursor-pointer"
+            >
+              Aktifkan Akun Penyewa
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onGoToPartner}
+            className="min-h-[44px] px-6 py-2.5 text-sm font-medium text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+          >
+            Buka Console Mitra
+          </button>
+        </div>
       </div>
     );
   }
@@ -212,16 +232,21 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
     setSavingProfile(true);
     setFeedback('');
     try {
-      await updateCustomerProfile(userProfile.uid, {
-        displayName: profName,
-        phone: profPhone,
-        address: profAddress,
-      });
+      await updateCustomerProfile(
+        userProfile.uid,
+        {
+          displayName: profName,
+          phone: profPhone,
+          address: profAddress,
+        },
+        isDualRolePartner
+      );
       onProfileUpdated({
         ...userProfile,
         displayName: profName.trim(),
         phone: profPhone.trim(),
-        address: profAddress.trim(),
+        customerAddress: profAddress.trim(),
+        ...(isDualRolePartner ? {} : { address: profAddress.trim() }),
       });
       setFeedback('Profil penyewa berhasil diperbarui.');
     } finally {

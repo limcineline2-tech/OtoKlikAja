@@ -106,8 +106,10 @@ service cloud.firestore {
         && isOptionalString(data.phone, 24)
         && isOptionalString(data.city, 50)
         && (!('address' in data) || isOptionalString(data.address, 200))
+        && (!('customerAddress' in data) || isOptionalString(data.customerAddress, 200))
         && (!('storeName' in data) || isOptionalString(data.storeName, 80))
         && data.role in ['customer', 'partner', 'admin']
+        && (!('isCustomer' in data) || data.isCustomer is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -345,7 +347,7 @@ service cloud.firestore {
       allow create: if isValidId(userId)
         && isOwner(userId)
         && incoming().keys().hasAll(['uid', 'displayName', 'email', 'phone', 'city', 'role', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'city', 'address', 'storeName', 'role', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'city', 'address', 'customerAddress', 'storeName', 'role', 'isCustomer', 'createdAt', 'updatedAt'])
         && isValidUserProfile(incoming())
         && incoming().uid == userId
         && incoming().email == request.auth.token.email
@@ -359,8 +361,13 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phone', 'city', 'address', 'storeName', 'role', 'updatedAt'])) ||
-          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'city', 'address', 'storeName', 'updatedAt']))
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phone', 'city', 'address', 'customerAddress', 'storeName', 'role', 'isCustomer', 'updatedAt'])) ||
+          (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && (!('isCustomer' in incoming()) || !('isCustomer' in existing()) || incoming().isCustomer == existing().isCustomer || incoming().isCustomer == true)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'city', 'address', 'customerAddress', 'storeName', 'isCustomer', 'updatedAt'])
+          )
         );
 
       allow delete: if isAdmin() && isValidId(userId);

@@ -83,10 +83,16 @@ export interface UserProfile {
   phone: string;
   city: string;
   address?: string;
+  customerAddress?: string;
   storeName?: string;
   role: UserRole;
+  isCustomer?: boolean;
   createdAt?: Timestamp | string;
   updatedAt?: Timestamp | string;
+}
+
+export function hasCustomerAccess(profile: UserProfile | null | undefined): boolean {
+  return Boolean(profile && (profile.role === 'customer' || profile.isCustomer === true));
 }
 
 export interface PartnerStore {

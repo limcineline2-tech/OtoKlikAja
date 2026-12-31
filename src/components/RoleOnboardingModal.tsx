@@ -13,8 +13,9 @@ import {
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { MANADO_DEFAULT_ROUTE } from '../data/fleetData';
-import { PartnerStore, UserProfile } from '../types';
+import { hasCustomerAccess, PartnerStore, UserProfile } from '../types';
 import {
+  activateCustomerRole,
   registerCustomerProfile,
   registerPartnerStore,
 } from '../services/firestoreService';
@@ -67,6 +68,7 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
 
   const lastPrefilledUidRef = useRef<string | null>(user?.uid ?? null);
+  const prefilledPartnerToCustomerRef = useRef(false);
 
   useEffect(() => {
     setAuthMode(initialMode);
@@ -75,6 +77,14 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
   useEffect(() => {
     setSelectedRole(initialRole);
   }, [initialRole]);
+
+  const canActivateCustomerOnPartnerAccount = Boolean(
+    user &&
+      existingProfile &&
+      existingProfile.role === 'partner' &&
+      !hasCustomerAccess(existingProfile) &&
+      selectedRole === 'customer'
+  );
 
   // Prefill name only once when a Google account connects/changes, never fight user edits
   useEffect(() => {
@@ -86,6 +96,7 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
       }
     } else if (!nextUid) {
       lastPrefilledUidRef.current = null;
+      prefilledPartnerToCustomerRef.current = false;
     }
   }, [user?.uid, user?.displayName]);
 
@@ -96,14 +107,34 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
     }
   }, [user, existingProfile, authMode]);
 
+  // Prefill existing partner details once when activating customer role on the same account
+  useEffect(() => {
+    if (canActivateCustomerOnPartnerAccount && existingProfile) {
+      if (authMode === 'login') {
+        setAuthMode('signup');
+      }
+      if (!prefilledPartnerToCustomerRef.current) {
+        prefilledPartnerToCustomerRef.current = true;
+        setDisplayName((prev) => prev || existingProfile.displayName || '');
+        setPhone((prev) => prev || existingProfile.phone || '');
+        setAddress((prev) => prev || existingProfile.customerAddress || '');
+      }
+    } else if (!canActivateCustomerOnPartnerAccount) {
+      prefilledPartnerToCustomerRef.current = false;
+    }
+  }, [canActivateCustomerOnPartnerAccount, existingProfile, authMode]);
+
   const isRoleConflict =
     Boolean(user && existingProfile) &&
     existingProfile?.role !== 'admin' &&
-    existingProfile?.role !== selectedRole;
+    existingProfile?.role !== selectedRole &&
+    !canActivateCustomerOnPartnerAccount;
 
   const isAlreadyMatchingRole =
     Boolean(user && existingProfile) &&
-    (existingProfile?.role === selectedRole || existingProfile?.role === 'admin');
+    (existingProfile?.role === 'admin' ||
+      (selectedRole === 'partner' && existingProfile?.role === 'partner') ||
+      (selectedRole === 'customer' && hasCustomerAccess(existingProfile)));
 
   const handleGoogleLogin = async () => {
     setErrorMsg('');
@@ -137,12 +168,21 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
     setSubmitting(true);
     try {
       if (selectedRole === 'customer') {
-        const profile = await registerCustomerProfile(user, {
-          displayName: displayName.trim() || user.displayName || 'Penyewa',
-          phone,
-          address: address.trim() || 'Manado',
-        });
-        onCompleted(profile);
+        if (canActivateCustomerOnPartnerAccount && existingProfile) {
+          const profile = await activateCustomerRole(existingProfile, {
+            displayName: displayName.trim() || existingProfile.displayName || user.displayName || 'Penyewa',
+            phone,
+            address: address.trim() || 'Manado',
+          });
+          onCompleted(profile);
+        } else {
+          const profile = await registerCustomerProfile(user, {
+            displayName: displayName.trim() || user.displayName || 'Penyewa',
+            phone,
+            address: address.trim() || 'Manado',
+          });
+          onCompleted(profile);
+        }
       } else {
         if (storeName.trim().length < 2) {
           setErrorMsg('Mohon isi nama toko / usaha sewa Anda (minimal 2 karakter).');
@@ -197,14 +237,16 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
             />
             <div className="min-w-0">
               <h2 className="font-display text-lg font-bold text-slate-900 truncate">
-                {authMode === 'login'
-                  ? `Masuk sebagai ${roleLabel}`
-                  : selectedRole === 'partner'
-                    ? 'Daftar Akun Mitra Baru'
-                    : 'Daftar Akun Penyewa Baru'}
+                {canActivateCustomerOnPartnerAccount
+                  ? 'Aktifkan Peran Penyewa'
+                  : authMode === 'login'
+                    ? `Masuk sebagai ${roleLabel}`
+                    : selectedRole === 'partner'
+                      ? 'Daftar Akun Mitra Baru'
+                      : 'Daftar Akun Penyewa Baru'}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Masuk atau daftar dengan akun Gmail. Akun Penyewa dan Mitra dipisahkan agar transaksi &amp; toko tetap rapi.
+                Masuk atau daftar dengan akun Gmail. Akun Mitra juga dapat mengaktifkan peran Penyewa dengan Gmail yang sama.
               </p>
             </div>
           </div>
@@ -346,7 +388,12 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
               <div className="space-y-1">
                 <p className="font-semibold">
                   Anda sudah masuk sebagai{' '}
-                  {existingProfile.role === 'admin' ? 'Admin' : existingRoleLabel} ({existingProfile.email})
+                  {existingProfile.role === 'admin'
+                    ? 'Admin'
+                    : existingProfile.role === 'partner' && hasCustomerAccess(existingProfile)
+                      ? 'Mitra & Penyewa'
+                      : existingRoleLabel}{' '}
+                  ({existingProfile.email})
                 </p>
                 {existingProfile.role === 'admin' && authMode === 'signup' && (
                   <p className="text-xs text-teal-900 leading-relaxed">
@@ -357,14 +404,18 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => onGoToExistingConsole(existingProfile.role)}
+                  onClick={() =>
+                    onGoToExistingConsole(
+                      existingProfile.role === 'admin' ? 'admin' : selectedRole
+                    )
+                  }
                   className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 cursor-pointer"
                 >
                   <span>
                     Buka{' '}
                     {existingProfile.role === 'admin'
                       ? 'Panel Admin'
-                      : `Console ${existingRoleLabel}`}
+                      : `Console ${roleLabel}`}
                   </span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
@@ -482,23 +533,32 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
                   )}
                 </div>
               ) : (
-                <div className="bg-teal-50 border border-teal-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 min-w-0 text-xs text-teal-950">
-                    <CheckCircle2 className="w-4 h-4 text-teal-700 shrink-0" />
-                    <span className="truncate">
-                      Gmail terhubung: <strong>{user.email}</strong>
-                    </span>
+                <div className="space-y-2.5">
+                  <div className="bg-teal-50 border border-teal-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 min-w-0 text-xs text-teal-950">
+                      <CheckCircle2 className="w-4 h-4 text-teal-700 shrink-0" />
+                      <span className="truncate">
+                        Gmail terhubung: <strong>{user.email}</strong>
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await onSignOut();
+                        setErrorMsg('');
+                      }}
+                      className="text-xs font-semibold text-teal-800 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Ganti Akun
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await onSignOut();
-                      setErrorMsg('');
-                    }}
-                    className="text-xs font-semibold text-teal-800 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    Ganti Akun
-                  </button>
+                  {canActivateCustomerOnPartnerAccount && existingProfile && (
+                    <p className="text-xs text-teal-900 bg-teal-50/70 border border-teal-200 rounded-lg px-3.5 py-2.5 leading-relaxed">
+                      Akun ini sudah aktif sebagai Mitra{' '}
+                      {existingProfile.storeName ? <strong>({existingProfile.storeName})</strong> : null}.
+                      Lengkapi alamat pengantaran di bawah untuk juga mengaktifkan peran <strong>Penyewa</strong> pada akun Gmail yang sama.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -641,7 +701,9 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
                 <span>
                   {selectedRole === 'partner'
                     ? 'Aktifkan Toko Mitra'
-                    : 'Simpan Profil Penyewa'}
+                    : canActivateCustomerOnPartnerAccount
+                      ? 'Aktifkan Akun Penyewa'
+                      : 'Simpan Profil Penyewa'}
                 </span>
               </button>
             )}

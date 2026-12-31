@@ -55,8 +55,10 @@
         "phone": { "type": "string", "maxLength": 24 },
         "city": { "type": "string", "maxLength": 50 },
         "address": { "type": "string", "maxLength": 200 },
+        "customerAddress": { "type": "string", "maxLength": 200 },
         "storeName": { "type": "string", "maxLength": 80 },
         "role": { "type": "string", "enum": ["customer", "partner", "admin"] },
+        "isCustomer": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

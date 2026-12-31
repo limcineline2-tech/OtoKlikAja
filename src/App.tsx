@@ -30,6 +30,7 @@ import {
   DEFAULT_PLATFORM_FEE_RATE,
   DriverLocation,
   Expense,
+  hasCustomerAccess,
   PartnerStore,
   Review,
   UserProfile,
@@ -92,9 +93,12 @@ function MainApp() {
   const [platformFeeRate, setPlatformFeeRate] = useState(DEFAULT_PLATFORM_FEE_RATE);
 
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [customerBookings, setCustomerBookings] = useState<Booking[]>([]);
   const [bookingsLoading, setBookingsLoading] = useState(false);
+  const [customerBookingsLoading, setCustomerBookingsLoading] = useState(false);
   const [driverLocations, setDriverLocations] = useState<Record<string, DriverLocation>>({});
   const [whatsappLogs, setWhatsappLogs] = useState<WhatsappLog[]>([]);
+  const [customerWhatsappLogs, setCustomerWhatsappLogs] = useState<WhatsappLog[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
 
   const [startDate, setStartDate] = useState(getTodayISO(0));
@@ -182,11 +186,14 @@ function MainApp() {
           setShowRoleModal(true);
         } else if (intended) {
           intendedRoleRef.current = null;
-          if (profile.role === intended) {
+          if (
+            (intended === 'partner' && profile.role === 'partner') ||
+            (intended === 'customer' && hasCustomerAccess(profile))
+          ) {
             setShowRoleModal(false);
             setActiveView(intended === 'partner' ? 'partner' : 'orders');
           } else {
-            // Keep modal open so user sees role separation warning clearly
+            // Keep modal open so user sees role separation warning or partner-to-customer activation form
             setRoleModalInitial(intended);
             setShowRoleModal(true);
           }
@@ -259,13 +266,17 @@ function MainApp() {
   useEffect(() => {
     if (!authReady || !profileResolved || !uid || !user?.emailVerified) {
       setBookings([]);
+      setCustomerBookings([]);
       setDriverLocations({});
       setWhatsappLogs([]);
+      setCustomerWhatsappLogs([]);
       setExpenses([]);
       return;
     }
 
     const isPartner = userProfile?.role === 'partner';
+    const isDualCustomer = isPartner && hasCustomerAccess(userProfile);
+
     setBookingsLoading(true);
     const bookingsQuery = isAdmin
       ? query(collection(db, 'bookings'), limit(100))
@@ -287,6 +298,53 @@ function MainApp() {
         handleFirestoreError(error, OperationType.LIST, 'bookings');
       }
     );
+
+    let unsubCustomerBookings: (() => void) | undefined;
+    let unsubCustomerWa: (() => void) | undefined;
+    if (isDualCustomer) {
+      setCustomerBookingsLoading(true);
+      const custBookingsQuery = query(
+        collection(db, 'bookings'),
+        where('customerId', '==', uid),
+        limit(50)
+      );
+      unsubCustomerBookings = onSnapshot(
+        custBookingsQuery,
+        (snap) => {
+          const rows = snap.docs
+            .map((d) => ({ ...(d.data() as Booking), id: d.id }))
+            .sort((a, b) => (b.id > a.id ? 1 : -1));
+          setCustomerBookings(rows);
+          setCustomerBookingsLoading(false);
+        },
+        (error) => {
+          setCustomerBookingsLoading(false);
+          handleFirestoreError(error, OperationType.LIST, 'bookings');
+        }
+      );
+
+      const custWaQuery = query(
+        collection(db, 'whatsapp_logs'),
+        where('customerId', '==', uid),
+        limit(50)
+      );
+      unsubCustomerWa = onSnapshot(
+        custWaQuery,
+        (snap) => {
+          const rows = snap.docs
+            .map((d) => ({ ...(d.data() as WhatsappLog), id: d.id }))
+            .sort((a, b) => (b.id > a.id ? 1 : -1));
+          setCustomerWhatsappLogs(rows);
+        },
+        (error) => {
+          handleFirestoreError(error, OperationType.LIST, 'whatsapp_logs');
+        }
+      );
+    } else {
+      setCustomerBookings([]);
+      setCustomerWhatsappLogs([]);
+      setCustomerBookingsLoading(false);
+    }
 
     let unsubLocations: (() => void) | undefined;
     if (isAdmin) {
@@ -333,10 +391,21 @@ function MainApp() {
 
     return () => {
       unsubBookings();
+      unsubCustomerBookings?.();
+      unsubCustomerWa?.();
       unsubLocations?.();
       unsubWa();
     };
-  }, [authReady, profileResolved, uid, user?.emailVerified, userProfile?.role, isAdmin, refreshExpenses]);
+  }, [
+    authReady,
+    profileResolved,
+    uid,
+    user?.emailVerified,
+    userProfile?.role,
+    userProfile?.isCustomer,
+    isAdmin,
+    refreshExpenses,
+  ]);
 
   useEffect(() => {
     if (authReady && !isAdmin && activeView === 'tracking') {
@@ -542,19 +611,20 @@ function MainApp() {
 
         {activeView === 'orders' && (
           <OrdersView
-            bookings={bookings}
-            whatsappLogs={whatsappLogs}
+            bookings={userProfile?.role === 'partner' ? customerBookings : bookings}
+            whatsappLogs={userProfile?.role === 'partner' ? customerWhatsappLogs : whatsappLogs}
             vehicles={vehicles}
             reviews={reviews}
             favoriteIds={favoriteIds}
             userSignedIn={Boolean(user)}
             userProfile={userProfile}
             isAdmin={isAdmin}
-            loading={bookingsLoading}
+            loading={userProfile?.role === 'partner' ? customerBookingsLoading : bookingsLoading}
             onSignIn={() => void handleSignIn()}
             onTrackBooking={handleTrackBooking}
             onGoToFleet={() => setActiveView('fleet')}
             onGoToPartner={() => setActiveView('partner')}
+            onOpenCustomerSignup={() => handleOpenAuthModal('signup', 'customer')}
             onBookVehicle={(v) => {
               setBookingQuantity(1);
               setBookingVehicle(v);
@@ -578,6 +648,11 @@ function MainApp() {
             bookedSlots={bookedSlots}
             platformFeeRate={platformFeeRate}
             onOpenPartnerSignup={handleOpenPartnerSignup}
+            onOpenCustomerSignup={() => handleOpenAuthModal('signup', 'customer')}
+            onGoToOrders={() => {
+              setActiveView('orders');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             onRefreshVehicles={refreshVehicles}
             onRefreshSlots={refreshSlots}
             onPartnerUpdated={(next) => {
@@ -695,7 +770,11 @@ function MainApp() {
           initialWithDriver={withDriverDefault}
           defaultName={userProfile?.displayName || user?.displayName || ''}
           defaultPhone={userProfile?.phone || ''}
-          defaultAddress={userProfile?.address || ''}
+          defaultAddress={
+            userProfile?.customerAddress ||
+            (userProfile?.role === 'partner' ? '' : userProfile?.address) ||
+            ''
+          }
           userSignedIn={Boolean(user)}
           isAdmin={isAdmin}
           onRequireSignIn={handleSignIn}
@@ -707,7 +786,7 @@ function MainApp() {
           onViewOrders={() => {
             setBookingVehicle(null);
             void refreshSlots();
-            setActiveView(userProfile?.role === 'partner' ? 'partner' : 'orders');
+            setActiveView(hasCustomerAccess(userProfile) ? 'orders' : 'partner');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
         />
@@ -739,7 +818,7 @@ function MainApp() {
             if (partner) {
               setPartners((prev) => [...prev.filter((p) => p.uid !== partner.uid), partner]);
               setActiveView('partner');
-            } else if (profile.role === 'customer') {
+            } else if (hasCustomerAccess(profile)) {
               setActiveView('orders');
             }
             setShowRoleModal(false);

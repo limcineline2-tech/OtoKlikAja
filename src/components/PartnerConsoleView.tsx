@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   ShieldCheck,
+  ShoppingBag,
   Store,
   Trash2,
   Upload,
@@ -18,6 +19,7 @@ import {
   BookedSlot,
   Booking,
   BookingStatus,
+  hasCustomerAccess,
   IdCardType,
   ITEM_CATEGORIES,
   ITEM_CONDITIONS,
@@ -62,6 +64,8 @@ interface PartnerConsoleViewProps {
   bookedSlots: BookedSlot[];
   platformFeeRate: number;
   onOpenPartnerSignup: () => void;
+  onOpenCustomerSignup?: () => void;
+  onGoToOrders?: () => void;
   onRefreshVehicles: () => Promise<void>;
   onRefreshSlots: () => Promise<void>;
   onPartnerUpdated: (next: PartnerStore) => void;
@@ -78,6 +82,8 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
   bookedSlots,
   platformFeeRate,
   onOpenPartnerSignup,
+  onOpenCustomerSignup,
+  onGoToOrders,
   onRefreshVehicles,
   onRefreshSlots,
   onPartnerUpdated,
@@ -462,14 +468,39 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openAddItem}
-          className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 cursor-pointer self-start md:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          Tambah Barang
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+          {hasCustomerAccess(userProfile) ? (
+            onGoToOrders && (
+              <button
+                type="button"
+                onClick={onGoToOrders}
+                className="min-h-[42px] inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 cursor-pointer"
+              >
+                <ShoppingBag className="w-4 h-4 shrink-0" />
+                Console Penyewa
+              </button>
+            )
+          ) : (
+            onOpenCustomerSignup && (
+              <button
+                type="button"
+                onClick={onOpenCustomerSignup}
+                className="min-h-[42px] inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 cursor-pointer"
+              >
+                <ShoppingBag className="w-4 h-4 shrink-0" />
+                Daftar Jadi Penyewa
+              </button>
+            )
+          )}
+          <button
+            type="button"
+            onClick={openAddItem}
+            className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Tambah Barang
+          </button>
+        </div>
       </div>
 
       {feedback && (

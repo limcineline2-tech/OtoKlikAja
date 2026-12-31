@@ -9,7 +9,7 @@ import {
   Store,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import { UserProfile } from '../types';
+import { hasCustomerAccess, UserProfile } from '../types';
 import { GoogleGlyph } from './GoogleGlyph';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -50,6 +50,7 @@ export const Header: React.FC<HeaderProps> = ({
   const [authMenuOpen, setAuthMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const isPartner = userProfile?.role === 'partner';
+  const hasCustomer = hasCustomerAccess(userProfile);
 
   useEffect(() => {
     if (!authMenuOpen) return;
@@ -87,22 +88,25 @@ export const Header: React.FC<HeaderProps> = ({
       active: activeView === 'admin' || activeView === 'tracking',
       onClick: () => onNavigate('admin'),
     });
-  } else if (isPartner) {
-    visibleItems.push({
-      id: 'partner',
-      label: 'Mitra',
-      icon: Store,
-      active: activeView === 'partner',
-      onClick: () => onNavigate('partner'),
-    });
-  } else if (user) {
-    visibleItems.push({
-      id: 'orders',
-      label: 'Penyewa',
-      icon: ClipboardList,
-      active: activeView === 'orders',
-      onClick: () => onNavigate('orders'),
-    });
+  } else {
+    if (isPartner) {
+      visibleItems.push({
+        id: 'partner',
+        label: 'Mitra',
+        icon: Store,
+        active: activeView === 'partner',
+        onClick: () => onNavigate('partner'),
+      });
+    }
+    if (user && (hasCustomer || !isPartner)) {
+      visibleItems.push({
+        id: 'orders',
+        label: 'Penyewa',
+        icon: ClipboardList,
+        active: activeView === 'orders',
+        onClick: () => onNavigate('orders'),
+      });
+    }
   }
 
   return (
