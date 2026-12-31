@@ -176,8 +176,18 @@ export async function upsertVehicle(
         ...(typeof vehicle.locationLat === 'number' && Number.isFinite(vehicle.locationLat)
           ? { locationLat: vehicle.locationLat }
           : {}),
-        ...(typeof vehicle.locationLng === 'number' && Number.isFinite(vehicle.locationLng)
+        ...(vehicle.locationLng !== undefined && Number.isFinite(vehicle.locationLng)
           ? { locationLng: vehicle.locationLng }
+          : {}),
+        ...(vehicle.condition ? { condition: vehicle.condition } : {}),
+        ...(typeof vehicle.stock === 'number' && Number.isFinite(vehicle.stock)
+          ? { stock: Math.max(0, Math.min(999, Math.round(vehicle.stock))) }
+          : {}),
+        ...(typeof vehicle.deposit === 'number' && Number.isFinite(vehicle.deposit)
+          ? { deposit: Math.max(0, Math.min(100000000, Math.round(vehicle.deposit))) }
+          : {}),
+        ...(vehicle.ownerName?.trim()
+          ? { ownerName: vehicle.ownerName.trim().slice(0, 80) }
           : {}),
         features: vehicle.features.slice(0, 10),
         createdAt: serverTimestamp(),
@@ -213,6 +223,16 @@ export async function upsertVehicle(
           : {}),
         ...(typeof vehicle.locationLng === 'number' && Number.isFinite(vehicle.locationLng)
           ? { locationLng: vehicle.locationLng }
+          : {}),
+        ...(vehicle.condition ? { condition: vehicle.condition } : {}),
+        ...(typeof vehicle.stock === 'number' && Number.isFinite(vehicle.stock)
+          ? { stock: Math.max(0, Math.min(999, Math.round(vehicle.stock))) }
+          : {}),
+        ...(typeof vehicle.deposit === 'number' && Number.isFinite(vehicle.deposit)
+          ? { deposit: Math.max(0, Math.min(100000000, Math.round(vehicle.deposit))) }
+          : {}),
+        ...(vehicle.ownerName?.trim()
+          ? { ownerName: vehicle.ownerName.trim().slice(0, 80) }
           : {}),
         features: vehicle.features.slice(0, 10),
         rating: vehicle.rating,
@@ -261,6 +281,16 @@ function buildVehicleCreatePayload(
     ...(typeof vehicle.locationLng === 'number' && Number.isFinite(vehicle.locationLng)
       ? { locationLng: vehicle.locationLng }
       : {}),
+    ...(vehicle.condition ? { condition: vehicle.condition } : {}),
+    ...(typeof vehicle.stock === 'number' && Number.isFinite(vehicle.stock)
+      ? { stock: Math.max(0, Math.min(999, Math.round(vehicle.stock))) }
+      : {}),
+    ...(typeof vehicle.deposit === 'number' && Number.isFinite(vehicle.deposit)
+      ? { deposit: Math.max(0, Math.min(100000000, Math.round(vehicle.deposit))) }
+      : {}),
+    ...(vehicle.ownerName?.trim()
+      ? { ownerName: vehicle.ownerName.trim().slice(0, 80) }
+      : {}),
     features: vehicle.features.slice(0, 10),
     rating: vehicle.rating,
     totalTrips: Math.max(0, Math.round(vehicle.totalTrips)),
@@ -306,7 +336,7 @@ export async function updateVehicleRates(
     throw new Error('Tarif sewa per hari harus antara Rp 1 dan Rp 100.000.000.');
   }
   if (cleanDriverFee < 0 || cleanDriverFee > 20000000) {
-    throw new Error('Tarif pengemudi per hari harus antara Rp 0 dan Rp 20.000.000.');
+    throw new Error('Biaya antar harus antara Rp 0 dan Rp 20.000.000.');
   }
 
   const ref = doc(db, 'vehicles', id);
@@ -433,7 +463,7 @@ export async function createBookingWithTrackingAndWA(
     endDate: payload.endDate,
     days: payload.days,
     withDriver: payload.withDriver,
-    driverName: payload.withDriver ? driverPick.name : 'Lepas Kunci',
+    driverName: payload.withDriver ? driverPick.name : 'Ambil Sendiri',
     driverPhone: payload.withDriver ? driverPick.phone : '-',
     basePrice,
     driverFee,

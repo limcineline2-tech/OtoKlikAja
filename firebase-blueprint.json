@@ -2,13 +2,13 @@
   "entities": {
     "Vehicle": {
       "title": "Vehicle",
-      "description": "Data armada mobil rental yang tersedia untuk disewa oleh pelanggan.",
+      "description": "Data katalog barang dan alat sewa pada marketplace yang tersedia untuk disewa oleh pelanggan.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "name": { "type": "string", "minLength": 2, "maxLength": 80 },
         "brand": { "type": "string", "minLength": 2, "maxLength": 40 },
-        "category": { "type": "string", "enum": ["MPV", "SUV", "Sedan EV", "Hatchback", "Eksekutif", "Matic", "Maxi Skuter", "Motor Listrik", "Sport"] },
+        "category": { "type": "string", "enum": ["Kamera & Studio", "Outdoor & Camping", "Audio & Event", "Perkakas & Proyek", "Elektronik & Kantor", "Olahraga & Hobi", "Perlengkapan Rumah", "MPV", "SUV", "Sedan EV", "Hatchback", "Eksekutif", "Matic", "Maxi Skuter", "Motor Listrik", "Sport"] },
         "city": { "type": "string", "enum": ["Jakarta", "Bandung", "Bali", "Surabaya"] },
         "transmission": { "type": "string", "enum": ["Otomatis", "Manual"] },
         "seats": { "type": "integer" },
@@ -25,6 +25,10 @@
         "locationLabel": { "type": "string", "maxLength": 200 },
         "locationLat": { "type": "number" },
         "locationLng": { "type": "number" },
+        "condition": { "type": "string", "enum": ["Baru", "Sangat Baik", "Baik"] },
+        "stock": { "type": "integer" },
+        "deposit": { "type": "number" },
+        "ownerName": { "type": "string", "maxLength": 80 },
         "features": { "type": "array" },
         "rating": { "type": "number" },
         "totalTrips": { "type": "integer" },

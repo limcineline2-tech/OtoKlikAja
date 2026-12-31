@@ -26,16 +26,14 @@ import { LocationMapPicker } from './LocationMapPicker';
 import {
   Booking,
   BookingStatus,
-  CAR_CATEGORIES,
   Expense,
   ExpenseCategory,
-  FuelType,
-  isMotorcycleCategory,
-  MOTORCYCLE_CATEGORIES,
+  ITEM_CATEGORIES,
+  ITEM_CONDITIONS,
+  ItemCondition,
   PAYMENT_METHOD_LABELS,
   PaymentMethod,
   STATUS_LABELS,
-  TransmissionType,
   Vehicle,
   VEHICLE_STATUS_LABELS,
   VehicleCategory,
@@ -44,7 +42,6 @@ import {
 } from '../types';
 import {
   DEFAULT_DRIVERS,
-  DEFAULT_FLEET_CATALOG,
   MANADO_DEFAULT_ROUTE,
 } from '../data/fleetData';
 import {
@@ -93,20 +90,23 @@ const EXPENSE_CATEGORIES: ExpenseCategory[] = [
   'Lainnya',
 ];
 
-const CAR_GALLERY_PRESETS = [
-  { label: 'MPV Keluarga', url: DEFAULT_FLEET_CATALOG[0].imageUrl },
-  { label: 'SUV Hitam', url: DEFAULT_FLEET_CATALOG[1].imageUrl },
-  { label: 'Sedan EV', url: DEFAULT_FLEET_CATALOG[2].imageUrl },
-  { label: 'Hatchback', url: DEFAULT_FLEET_CATALOG[3].imageUrl },
-  { label: 'Van Eksekutif', url: DEFAULT_FLEET_CATALOG[4].imageUrl },
-  { label: 'SUV Putih', url: DEFAULT_FLEET_CATALOG[5].imageUrl },
+const GALLERY_PRESETS = [
+  { label: 'Kamera Kit', url: '/src/assets/images/gear_camera_kit_1798701959649.jpg' },
+  { label: 'Tenda Camping', url: '/src/assets/images/gear_camping_tent_1798701957339.jpg' },
+  { label: 'Sound System', url: '/src/assets/images/gear_audio_event_1798701959132.jpg' },
+  { label: 'Bor & Gergaji', url: '/src/assets/images/gear_power_tools_1798701959487.jpg' },
+  { label: 'Proyektor 4K', url: '/src/assets/images/gear_projector_kit_1798701959893.jpg' },
 ];
 
-const MOTO_GALLERY_PRESETS = [
-  { label: 'Maxi Skuter', url: '/src/assets/images/moto_matic_urban_1798414006951.jpg' },
-  { label: 'Motor Listrik', url: '/src/assets/images/moto_electric_white_1798414006818.jpg' },
-  { label: 'Sport 250cc', url: '/src/assets/images/moto_sport_touring_1798414008340.jpg' },
-];
+const DEFAULT_IMAGE_BY_CATEGORY: Partial<Record<VehicleCategory, string>> = {
+  'Kamera & Studio': GALLERY_PRESETS[0].url,
+  'Outdoor & Camping': GALLERY_PRESETS[1].url,
+  'Audio & Event': GALLERY_PRESETS[2].url,
+  'Perkakas & Proyek': GALLERY_PRESETS[3].url,
+  'Elektronik & Kantor': GALLERY_PRESETS[4].url,
+  'Olahraga & Hobi': GALLERY_PRESETS[1].url,
+  'Perlengkapan Rumah': GALLERY_PRESETS[3].url,
+};
 
 export const AdminView: React.FC<AdminViewProps> = ({
   isAdmin,
@@ -123,86 +123,72 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onTrackBooking,
   onOpenTracking,
 }) => {
-  const [tab, setTab] = useState<'cars' | 'motorcycles' | 'bookings' | 'whatsapp' | 'finance'>('cars');
+  const [tab, setTab] = useState<'items' | 'bookings' | 'whatsapp' | 'finance'>('items');
+  const [itemCategoryFilter, setItemCategoryFilter] = useState<string>('ALL');
   const [seedBusy, setSeedBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
 
-  // Vehicle form state
-  const [showVehicleModal, setShowVehicleModal] = useState(false);
-  const [vehModalType, setVehModalType] = useState<'car' | 'motorcycle'>('car');
-  const [vehName, setVehName] = useState('');
-  const [vehBrand, setVehBrand] = useState('Toyota');
-  const [vehCategory, setVehCategory] = useState<VehicleCategory>('MPV');
-  const [vehLocationLabel, setVehLocationLabel] = useState(MANADO_DEFAULT_ROUTE.pickup.label);
-  const [vehLocationLat, setVehLocationLat] = useState(MANADO_DEFAULT_ROUTE.pickup.lat);
-  const [vehLocationLng, setVehLocationLng] = useState(MANADO_DEFAULT_ROUTE.pickup.lng);
-  const [vehTransmission, setVehTransmission] = useState<TransmissionType>('Otomatis');
-  const [vehFuel, setVehFuel] = useState<FuelType>('Hybrid');
-  const [vehSeats, setVehSeats] = useState(7);
-  const [vehPlate, setVehPlate] = useState('B 1234 LJR');
-  const [vehRate, setVehRate] = useState(850000);
-  const [vehDriverFee, setVehDriverFee] = useState(250000);
-  const [vehDesc, setVehDesc] = useState('Unit terawat siap jalan lengkap dengan asuransi dasar.');
-  const [vehPhotos, setVehPhotos] = useState<string[]>(['', '', '', '']);
-  const [vehPhotoSizes, setVehPhotoSizes] = useState<(number | null)[]>([null, null, null, null]);
+  // Add item modal state
+  const [showItemModal, setShowItemModal] = useState(false);
+  const [itemName, setItemName] = useState('');
+  const [itemBrand, setItemBrand] = useState('');
+  const [itemSku, setItemSku] = useState('OKA-001');
+  const [itemCategory, setItemCategory] = useState<VehicleCategory>('Kamera & Studio');
+  const [itemCondition, setItemCondition] = useState<ItemCondition>('Sangat Baik');
+  const [itemStock, setItemStock] = useState(1);
+  const [itemOwnerName, setItemOwnerName] = useState('OtoKlikAja Manado');
+  const [itemLocationLabel, setItemLocationLabel] = useState(MANADO_DEFAULT_ROUTE.pickup.label);
+  const [itemLocationLat, setItemLocationLat] = useState(MANADO_DEFAULT_ROUTE.pickup.lat);
+  const [itemLocationLng, setItemLocationLng] = useState(MANADO_DEFAULT_ROUTE.pickup.lng);
+  const [itemRate, setItemRate] = useState(150000);
+  const [itemDeliveryFee, setItemDeliveryFee] = useState(25000);
+  const [itemDeposit, setItemDeposit] = useState(200000);
+  const [itemDesc, setItemDesc] = useState('Unit bersih, terawat, dan siap pakai lengkap dengan aksesoris utama.');
+  const [itemPhotos, setItemPhotos] = useState<string[]>(['', '', '', '']);
+  const [itemPhotoSizes, setItemPhotoSizes] = useState<(number | null)[]>([null, null, null, null]);
   const [uploadingSlot, setUploadingSlot] = useState<number | null>(null);
   const [activePhotoSlot, setActivePhotoSlot] = useState(0);
-  const [vehFormError, setVehFormError] = useState('');
-  const [savingVeh, setSavingVeh] = useState(false);
+  const [itemFormError, setItemFormError] = useState('');
+  const [savingItem, setSavingItem] = useState(false);
 
-  const carVehicles = useMemo(
-    () => vehicles.filter((v) => !isMotorcycleCategory(v.category)),
-    [vehicles]
-  );
-  const motorcycleVehicles = useMemo(
-    () => vehicles.filter((v) => isMotorcycleCategory(v.category)),
-    [vehicles]
-  );
+  const filteredAdminItems = useMemo(() => {
+    if (itemCategoryFilter === 'ALL') return vehicles;
+    return vehicles.filter((v) => v.category === itemCategoryFilter);
+  }, [vehicles, itemCategoryFilter]);
 
-  const openAddVehicleModal = (type: 'car' | 'motorcycle') => {
-    setVehModalType(type);
-    setVehName('');
-    setVehFormError('');
-    setActivePhotoSlot(0);
-    setVehPhotoSizes([null, null, null, null]);
+  const openAddItemModal = () => {
+    setItemName('');
+    setItemBrand('');
+    setItemSku(`OKA-${String(Date.now()).slice(-4)}`);
+    setItemCategory('Kamera & Studio');
+    setItemCondition('Sangat Baik');
+    setItemStock(1);
+    setItemOwnerName('OtoKlikAja Manado');
+    setItemRate(150000);
+    setItemDeliveryFee(25000);
+    setItemDeposit(200000);
+    setItemDesc('Unit bersih, terawat, dan siap pakai lengkap dengan aksesoris utama.');
+    setItemPhotos([GALLERY_PRESETS[0].url, '', '', '']);
+    setItemPhotoSizes([null, null, null, null]);
     setUploadingSlot(null);
-    setVehLocationLabel(MANADO_DEFAULT_ROUTE.pickup.label);
-    setVehLocationLat(MANADO_DEFAULT_ROUTE.pickup.lat);
-    setVehLocationLng(MANADO_DEFAULT_ROUTE.pickup.lng);
-    if (type === 'motorcycle') {
-      setVehBrand('Yamaha');
-      setVehCategory('Maxi Skuter');
-      setVehFuel('Bensin');
-      setVehSeats(2);
-      setVehPlate('B 4501 MTO');
-      setVehRate(150000);
-      setVehDriverFee(0);
-      setVehDesc('Unit motor terawat siap jalan lengkap dengan 2 helm SNI dan jas hujan.');
-      setVehPhotos([MOTO_GALLERY_PRESETS[0].url, '', '', '']);
-    } else {
-      setVehBrand('Toyota');
-      setVehCategory('MPV');
-      setVehFuel('Hybrid');
-      setVehSeats(7);
-      setVehPlate('B 1234 LJR');
-      setVehRate(850000);
-      setVehDriverFee(250000);
-      setVehDesc('Unit terawat siap jalan lengkap dengan asuransi dasar.');
-      setVehPhotos([CAR_GALLERY_PRESETS[0].url, '', '', '']);
-    }
-    setShowVehicleModal(true);
+    setActivePhotoSlot(0);
+    setItemFormError('');
+    setItemLocationLabel(MANADO_DEFAULT_ROUTE.pickup.label);
+    setItemLocationLat(MANADO_DEFAULT_ROUTE.pickup.lat);
+    setItemLocationLng(MANADO_DEFAULT_ROUTE.pickup.lng);
+    setShowItemModal(true);
   };
 
   // Edit rate modal state
-  const [editingRateVehicle, setEditingRateVehicle] = useState<Vehicle | null>(null);
+  const [editingRateItem, setEditingRateItem] = useState<Vehicle | null>(null);
   const [editDailyRate, setEditDailyRate] = useState('');
-  const [editDriverFee, setEditDriverFee] = useState('');
+  const [editDeliveryFee, setEditDeliveryFee] = useState('');
   const [editRateError, setEditRateError] = useState('');
   const [savingRate, setSavingRate] = useState(false);
 
   // Expense form state
   const [expTitle, setExpTitle] = useState('');
-  const [expCategory, setExpCategory] = useState<ExpenseCategory>('BBM');
+  const [expCategory, setExpCategory] = useState<ExpenseCategory>('Perawatan');
   const [expAmount, setExpAmount] = useState('');
   const [expDate, setExpDate] = useState(getTodayISO());
   const [expNotes, setExpNotes] = useState('');
@@ -216,12 +202,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
     const grossRevenue = paidBookings.reduce((sum, b) => sum + b.totalAmount, 0);
     const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
     const netProfit = grossRevenue - totalExpenses;
-    const avgOrder = paidBookings.length > 0 ? grossRevenue / paidBookings.length : 0;
     const rentedCount = vehicles.filter((v) => v.status === 'rented').length;
     const occupancyPct =
       vehicles.length > 0 ? Math.round((rentedCount / vehicles.length) * 100) : 0;
 
-    // Breakdown by payment method
     const byPayment: Record<string, { method: string; count: number; total: number }> = {};
     paidBookings.forEach((b) => {
       if (!byPayment[b.paymentMethod]) {
@@ -235,12 +219,6 @@ export const AdminView: React.FC<AdminViewProps> = ({
       byPayment[b.paymentMethod].total += b.totalAmount;
     });
 
-    // Breakdown by expense category for chart
-    const expenseByCategory: Record<string, number> = {};
-    expenses.forEach((e) => {
-      expenseByCategory[e.category] = (expenseByCategory[e.category] || 0) + e.amount;
-    });
-
     const chartData = [
       { label: 'Pendapatan', nilai: Math.round(grossRevenue / 1000) },
       { label: 'Pengeluaran', nilai: Math.round(totalExpenses / 1000) },
@@ -251,11 +229,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
       grossRevenue,
       totalExpenses,
       netProfit,
-      avgOrder,
       occupancyPct,
       paidCount: paidBookings.length,
       paymentRows: Object.values(byPayment).sort((a, b) => b.total - a.total),
-      expenseByCategory: Object.entries(expenseByCategory),
       chartData,
     };
   }, [bookings, expenses, vehicles]);
@@ -268,8 +244,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
         </h1>
         <p className="text-sm text-slate-600 mb-6 leading-relaxed">
           {userSignedIn
-            ? `Akun ${userEmail || ''} bukan administrator terdaftar. Masuk menggunakan akun administrator untuk mengelola armada, pesanan, log WhatsApp, dan laporan keuangan.`
-            : 'Masuk dengan akun Google administrator untuk mengelola armada, menugaskan pengemudi, memantau notifikasi WhatsApp, dan mengunduh laporan keuangan otomatis.'}
+            ? `Akun ${userEmail || ''} bukan administrator terdaftar. Masuk menggunakan akun administrator untuk mengelola katalog barang, pesanan, log WhatsApp, dan laporan keuangan.`
+            : 'Masuk dengan akun Google administrator untuk mengelola katalog alat & barang, menugaskan kurir, memantau notifikasi WhatsApp, dan mengunduh laporan keuangan otomatis.'}
         </p>
         <button
           type="button"
@@ -291,8 +267,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
       await Promise.all([onRefreshVehicles(), onRefreshExpenses()]);
       setFeedback(
         res.seededVehicles === 0 && res.seededExpenses === 0
-          ? 'Seluruh data armada dan biaya contoh sudah tersedia di database.'
-          : `Berhasil menambahkan ${res.seededVehicles} unit armada dan ${res.seededExpenses} catatan biaya ke database.`
+          ? 'Seluruh contoh alat/barang dan biaya sudah tersedia di database.'
+          : `Berhasil menambahkan ${res.seededVehicles} barang & alat serta ${res.seededExpenses} catatan biaya ke database.`
       );
     } catch {
       setFeedback('Gagal memuat data contoh. Periksa koneksi dan izin akun admin.');
@@ -301,18 +277,18 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   };
 
-  const handlePickVehiclePhoto = async (slotIdx: number, file: File | null) => {
+  const handlePickPhoto = async (slotIdx: number, file: File | null) => {
     if (!file) return;
-    setVehFormError('');
+    setItemFormError('');
     setUploadingSlot(slotIdx);
     setActivePhotoSlot(slotIdx);
     try {
       const { dataUrl, sizeKB } = await compressImageFile(file);
-      setVehPhotos((prev) => prev.map((item, i) => (i === slotIdx ? dataUrl : item)));
-      setVehPhotoSizes((prev) => prev.map((item, i) => (i === slotIdx ? sizeKB : item)));
+      setItemPhotos((prev) => prev.map((item, i) => (i === slotIdx ? dataUrl : item)));
+      setItemPhotoSizes((prev) => prev.map((item, i) => (i === slotIdx ? sizeKB : item)));
       setActivePhotoSlot(slotIdx < 3 ? slotIdx + 1 : 3);
     } catch (err) {
-      setVehFormError(
+      setItemFormError(
         err instanceof Error ? err.message : 'Gagal memproses foto dari perangkat.'
       );
     } finally {
@@ -320,136 +296,124 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   };
 
-  const handleSaveVehicle = async (e: React.FormEvent) => {
+  const handleSaveItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!vehName.trim()) return;
+    if (!itemName.trim()) return;
     if (uploadingSlot !== null) {
-      setVehFormError('Mohon tunggu proses kompresi foto selesai.');
+      setItemFormError('Mohon tunggu proses kompresi foto selesai.');
       return;
     }
-    setVehFormError('');
+    setItemFormError('');
 
-    const rawPhotos = vehPhotos.map((u) => u.trim()).filter(Boolean);
+    const rawPhotos = itemPhotos.map((u) => u.trim()).filter(Boolean);
     let totalPhotoChars = 0;
     for (const url of rawPhotos) {
       const isDataImage = url.startsWith('data:image/');
       const isWebOrLocal =
         url.startsWith('https://') || url.startsWith('http://') || url.startsWith('/');
       if (!isDataImage && !isWebOrLocal) {
-        setVehFormError('Format foto tidak valid. Ambil foto dari kamera, pilih dari galeri, atau pilih dari galeri studio.');
+        setItemFormError('Format foto tidak valid. Ambil foto dari kamera, pilih dari galeri, atau pilih dari galeri studio.');
         return;
       }
       if (url.length > MAX_IMAGE_DATA_LENGTH) {
-        setVehFormError('Ukuran salah satu foto terlalu besar. Mohon unggah ulang foto tersebut.');
+        setItemFormError('Ukuran salah satu foto terlalu besar. Mohon unggah ulang foto tersebut.');
         return;
       }
       totalPhotoChars += url.length;
     }
     if (totalPhotoChars > 760_000) {
-      setVehFormError('Total ukuran 4 foto terlalu besar untuk disimpan. Kurangi jumlah foto atau unggah ulang.');
+      setItemFormError('Total ukuran 4 foto terlalu besar untuk disimpan. Kurangi jumlah foto atau unggah ulang.');
       return;
     }
 
-    setSavingVeh(true);
+    setSavingItem(true);
     try {
-      const isMoto = isMotorcycleCategory(vehCategory);
-      const defaultImageByCategory: Record<VehicleCategory, string> = {
-        MPV: DEFAULT_FLEET_CATALOG[0].imageUrl,
-        SUV: DEFAULT_FLEET_CATALOG[1].imageUrl,
-        'Sedan EV': DEFAULT_FLEET_CATALOG[2].imageUrl,
-        Hatchback: DEFAULT_FLEET_CATALOG[3].imageUrl,
-        Eksekutif: DEFAULT_FLEET_CATALOG[4].imageUrl,
-        Matic: '/src/assets/images/moto_matic_urban_1798414006951.jpg',
-        'Maxi Skuter': '/src/assets/images/moto_matic_urban_1798414006951.jpg',
-        'Motor Listrik': '/src/assets/images/moto_electric_white_1798414006818.jpg',
-        Sport: '/src/assets/images/moto_sport_touring_1798414008340.jpg',
-      };
       const uniquePhotos = Array.from(new Set(rawPhotos)).slice(0, 4);
-      const primaryImage = uniquePhotos[0] || defaultImageByCategory[vehCategory];
+      const primaryImage =
+        uniquePhotos[0] || DEFAULT_IMAGE_BY_CATEGORY[itemCategory] || GALLERY_PRESETS[0].url;
       const finalGallery = uniquePhotos.length > 0 ? uniquePhotos : [primaryImage];
 
       const id = sanitizeId(
-        `${isMoto ? 'moto' : 'veh'}-${vehName.toLowerCase().replace(/\s+/g, '-')}-${Date.now().toString().slice(-4)}`
+        `item-${itemName.toLowerCase().replace(/\s+/g, '-')}-${Date.now().toString().slice(-4)}`
       );
       await upsertVehicle(
         {
           id,
-          name: vehName,
-          brand: vehBrand,
-          category: vehCategory,
+          name: itemName,
+          brand: itemBrand.trim() || 'Umum',
+          category: itemCategory,
           city: 'Jakarta',
           locationLabel:
-            vehLocationLabel.trim() ||
-            `${vehLocationLat.toFixed(5)}, ${vehLocationLng.toFixed(5)}`,
-          locationLat: vehLocationLat,
-          locationLng: vehLocationLng,
-          transmission: vehTransmission,
-          seats: isMoto ? Math.min(2, Number(vehSeats) || 2) : Number(vehSeats) || 5,
-          luggage: isMoto ? 1 : 3,
-          fuel: vehFuel,
+            itemLocationLabel.trim() ||
+            `${itemLocationLat.toFixed(5)}, ${itemLocationLng.toFixed(5)}`,
+          locationLat: itemLocationLat,
+          locationLng: itemLocationLng,
+          condition: itemCondition,
+          stock: Math.max(0, Math.min(999, Number(itemStock) || 1)),
+          deposit: Math.max(0, Number(itemDeposit) || 0),
+          ownerName: itemOwnerName.trim() || 'OtoKlikAja Manado',
+          transmission: 'Otomatis',
+          seats: 1,
+          luggage: 1,
+          fuel: 'Listrik',
           year: 2026,
-          plateNumber: vehPlate,
-          dailyRate: Number(vehRate) || (isMoto ? 150000 : 750000),
-          driverFeePerDay: isMoto ? 0 : Number(vehDriverFee) || 250000,
+          plateNumber: itemSku.trim() || 'OKA-ITEM',
+          dailyRate: Math.max(1000, Number(itemRate) || 100000),
+          driverFeePerDay: Math.max(0, Number(itemDeliveryFee) || 0),
           status: 'available',
           imageUrl: primaryImage,
           imageUrls: finalGallery,
-          description: vehDesc,
-          features: isMoto
-            ? ['2 Helm SNI', 'Jas Hujan', 'Asuransi Dasar']
-            : ['AC Dingin', 'Asuransi Dasar', 'Bluetooth Audio'],
+          description: itemDesc,
+          features: [itemCondition, 'Dicek sebelum sewa', 'Siap antar/ambil'],
           rating: 5.0,
           totalTrips: 0,
         },
         true
       );
       await onRefreshVehicles();
-      setShowVehicleModal(false);
-      setVehName('');
-      setTab(isMoto ? 'motorcycles' : 'cars');
-      setFeedback(`Armada ${isMoto ? 'motor' : 'mobil'} baru berhasil disimpan dengan ${finalGallery.length} foto.`);
+      setShowItemModal(false);
+      setItemName('');
+      setTab('items');
+      setFeedback(`Barang baru berhasil ditambahkan dengan ${finalGallery.length} foto.`);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal menyimpan armada baru.';
-      setVehFormError(msg.startsWith('{') ? 'Izin database ditolak. Pastikan akun admin terverifikasi.' : msg);
+      const msg = err instanceof Error ? err.message : 'Gagal menyimpan barang baru.';
+      setItemFormError(msg.startsWith('{') ? 'Izin database ditolak. Pastikan akun admin terverifikasi.' : msg);
     } finally {
-      setSavingVeh(false);
+      setSavingItem(false);
     }
   };
 
-  const openEditRate = (vehicle: Vehicle) => {
-    setEditingRateVehicle(vehicle);
-    setEditDailyRate(String(vehicle.dailyRate));
-    setEditDriverFee(String(vehicle.driverFeePerDay));
+  const openEditRate = (item: Vehicle) => {
+    setEditingRateItem(item);
+    setEditDailyRate(String(item.dailyRate));
+    setEditDeliveryFee(String(item.driverFeePerDay));
     setEditRateError('');
   };
 
   const handleSaveRates = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingRateVehicle) return;
-    const isMoto = isMotorcycleCategory(editingRateVehicle.category);
+    if (!editingRateItem) return;
     const nextDaily = Number(editDailyRate);
-    const nextDriver = isMoto ? 0 : Number(editDriverFee);
+    const nextDelivery = Number(editDeliveryFee);
     if (!Number.isFinite(nextDaily) || nextDaily <= 0 || nextDaily > 100000000) {
       setEditRateError('Masukkan tarif sewa per hari yang valid (Rp 1 – Rp 100.000.000).');
       return;
     }
-    if (!isMoto && (!Number.isFinite(nextDriver) || nextDriver < 0 || nextDriver > 20000000)) {
-      setEditRateError('Masukkan tarif pengemudi per hari yang valid (Rp 0 – Rp 20.000.000).');
+    if (!Number.isFinite(nextDelivery) || nextDelivery < 0 || nextDelivery > 20000000) {
+      setEditRateError('Masukkan biaya antar yang valid (Rp 0 – Rp 20.000.000).');
       return;
     }
     setSavingRate(true);
     setEditRateError('');
     try {
-      await updateVehicleRates(editingRateVehicle, nextDaily, nextDriver);
+      await updateVehicleRates(editingRateItem, nextDaily, nextDelivery);
       await onRefreshVehicles();
       setFeedback(
-        isMoto
-          ? `Tarif ${editingRateVehicle.name} diperbarui menjadi ${formatIDR(nextDaily)}/hari.`
-          : `Tarif ${editingRateVehicle.name} diperbarui menjadi ${formatIDR(nextDaily)}/hari (supir ${formatIDR(nextDriver)}/hari).`
+        `Tarif ${editingRateItem.name} diperbarui menjadi ${formatIDR(nextDaily)}/hari (antar ${formatIDR(nextDelivery)}).`
       );
-      setEditingRateVehicle(null);
+      setEditingRateItem(null);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal memperbarui tarif armada.';
+      const msg = err instanceof Error ? err.message : 'Gagal memperbarui tarif barang.';
       setEditRateError(msg.startsWith('{') ? 'Gagal menyimpan ke database. Pastikan akun admin terverifikasi.' : msg);
     } finally {
       setSavingRate(false);
@@ -494,7 +458,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   };
 
   const handleExportCSV = () => {
-    const headers = ['Tipe', 'Tanggal', 'Referensi/Judul', 'Pemesan', 'Kategori/Armada', 'Metode/Status', 'Nominal (IDR)'];
+    const headers = ['Tipe', 'Tanggal', 'Referensi/Judul', 'Pemesan', 'Barang/Alat', 'Metode/Status', 'Nominal (IDR)'];
     const incomeRows = bookings
       .filter((b) => b.status !== 'cancelled')
       .map((b) => [
@@ -526,7 +490,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
             Manajemen Admin
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            Kelola armada, status pesanan, notifikasi WhatsApp, dan laporan keuangan otomatis.
+            Kelola katalog barang &amp; alat, pesanan masuk, notifikasi WhatsApp, dan laporan keuangan otomatis.
           </p>
         </div>
 
@@ -537,7 +501,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
             className="min-h-[40px] inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 cursor-pointer"
           >
             <MapPin className="w-4 h-4 text-teal-400" />
-            Lacak Pengemudi
+            Lacak Pengantaran
           </button>
           <button
             type="button"
@@ -550,11 +514,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => openAddVehicleModal(tab === 'motorcycles' ? 'motorcycle' : 'car')}
+            onClick={openAddItemModal}
             className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            {tab === 'motorcycles' ? 'Tambah Motor' : 'Tambah Mobil'}
+            Tambah Barang
           </button>
         </div>
       </div>
@@ -576,8 +540,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
         {(
           [
-            { id: 'cars', label: `Mobil (${carVehicles.length})` },
-            { id: 'motorcycles', label: `Motor (${motorcycleVehicles.length})` },
+            { id: 'items', label: `Barang & Alat (${vehicles.length})` },
             { id: 'bookings', label: `Pesanan (${bookings.length})` },
             { id: 'whatsapp', label: `WhatsApp (${whatsappLogs.length})` },
             { id: 'finance', label: 'Laporan Keuangan' },
@@ -598,44 +561,57 @@ export const AdminView: React.FC<AdminViewProps> = ({
         ))}
       </div>
 
-      {/* TAB 1A: Car Fleet Management */}
-      {tab === 'cars' && (
+      {/* TAB 1: Marketplace Items Management */}
+      {tab === 'items' && (
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl px-4 sm:px-5 py-3.5">
             <div>
               <h2 className="font-display text-base font-bold text-slate-900">
-                Panel Armada Mobil
+                Daftar Alat &amp; Barang Sewa
               </h2>
               <p className="text-xs text-slate-500 tabular-nums mt-0.5">
-                {carVehicles.length} unit ·{' '}
-                {carVehicles.filter((v) => v.status === 'available').length} tersedia ·{' '}
-                {carVehicles.filter((v) => v.status === 'rented').length} disewa ·{' '}
-                {carVehicles.filter((v) => v.status === 'maintenance').length} servis
+                {filteredAdminItems.length} item ·{' '}
+                {filteredAdminItems.filter((v) => v.status === 'available').length} tersedia ·{' '}
+                {filteredAdminItems.filter((v) => v.status === 'rented').length} sedang disewa ·{' '}
+                {filteredAdminItems.filter((v) => v.status === 'maintenance').length} perawatan
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => openAddVehicleModal('car')}
-              className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 cursor-pointer shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Tambah Unit Mobil
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={itemCategoryFilter}
+                onChange={(e) => setItemCategoryFilter(e.target.value)}
+                aria-label="Filter kategori barang"
+                className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg"
+              >
+                <option value="ALL">Semua Kategori</option>
+                {ITEM_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={openAddItemModal}
+                className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 cursor-pointer shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Tambah Barang
+              </button>
+            </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            {carVehicles.length === 0 ? (
+            {filteredAdminItems.length === 0 ? (
               <div className="p-10 text-center space-y-3">
                 <p className="text-sm text-slate-600">
-                  Belum ada unit mobil terdaftar.
+                  Belum ada barang atau alat pada filter ini.
                 </p>
                 <button
                   type="button"
-                  onClick={() => openAddVehicleModal('car')}
+                  onClick={openAddItemModal}
                   className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
-                  Tambah Mobil Pertama
+                  Tambah Barang Pertama
                 </button>
               </div>
             ) : (
@@ -643,22 +619,24 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                     <tr>
-                      <th className="px-4 py-3">Armada Mobil</th>
-                      <th className="px-4 py-3">Lokasi Unit</th>
-                      <th className="px-4 py-3">Plat</th>
+                      <th className="px-4 py-3">Alat / Barang</th>
+                      <th className="px-4 py-3">Lokasi Titik</th>
+                      <th className="px-4 py-3">Kode / SKU</th>
+                      <th className="px-4 py-3 text-right">Stok</th>
                       <th className="px-4 py-3 text-right">Tarif/Hari</th>
-                      <th className="px-4 py-3 text-right">Supir/Hari</th>
+                      <th className="px-4 py-3 text-right">Biaya Antar</th>
                       <th className="px-4 py-3">Status</th>
                       <th className="px-4 py-3 text-right">Aksi</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {carVehicles.map((v) => (
+                    {filteredAdminItems.map((v) => (
                       <tr key={v.id} className="hover:bg-slate-50/70">
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3 min-w-[200px]">
                           <p className="font-semibold text-slate-900">{v.name}</p>
                           <p className="text-xs text-slate-500">
-                            {v.brand} · {v.category} · {v.seats} kursi · {v.transmission}
+                            {v.brand} · {v.category} · {v.condition || 'Sangat Baik'}
+                            {v.ownerName ? ` · ${v.ownerName}` : ''}
                           </p>
                         </td>
                         <td className="px-4 py-3 text-xs text-slate-700 max-w-[200px]">
@@ -678,8 +656,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             <span>{v.locationLabel || 'Manado & Sekitarnya'}</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 font-mono text-xs text-slate-700">
+                        <td className="px-4 py-3 font-mono text-xs text-slate-700 whitespace-nowrap">
                           {v.plateNumber}
+                        </td>
+                        <td className="px-4 py-3 text-right text-xs font-semibold tabular-nums text-slate-700">
+                          {v.stock ?? 1}
                         </td>
                         <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900 whitespace-nowrap">
                           {formatIDR(v.dailyRate)}
@@ -698,8 +679,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             className={`text-xs font-semibold bg-slate-50 border border-slate-200 rounded-md px-2 py-1.5 ${VEHICLE_STATUS_LABELS[v.status].className}`}
                           >
                             <option value="available">Tersedia</option>
-                            <option value="rented">Disewa</option>
-                            <option value="maintenance">Servis</option>
+                            <option value="rented">Sedang Disewa</option>
+                            <option value="maintenance">Perawatan</option>
                           </select>
                         </td>
                         <td className="px-4 py-3 text-right whitespace-nowrap">
@@ -719,7 +700,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                 await removeVehicle(v.id);
                                 await onRefreshVehicles();
                               }}
-                              title="Hapus mobil"
+                              title="Hapus barang"
                               className="p-2 text-slate-400 hover:text-red-700 rounded-lg hover:bg-red-50 cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -736,150 +717,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
         </div>
       )}
 
-      {/* TAB 1B: Motorcycle Fleet Management */}
-      {tab === 'motorcycles' && (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl px-4 sm:px-5 py-3.5">
-            <div>
-              <h2 className="font-display text-base font-bold text-slate-900">
-                Panel Armada Motor
-              </h2>
-              <p className="text-xs text-slate-500 tabular-nums mt-0.5">
-                {motorcycleVehicles.length} unit ·{' '}
-                {motorcycleVehicles.filter((v) => v.status === 'available').length} tersedia ·{' '}
-                {motorcycleVehicles.filter((v) => v.status === 'rented').length} disewa ·{' '}
-                {motorcycleVehicles.filter((v) => v.status === 'maintenance').length} servis
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => openAddVehicleModal('motorcycle')}
-              className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 cursor-pointer shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Tambah Unit Motor
-            </button>
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            {motorcycleVehicles.length === 0 ? (
-              <div className="p-10 text-center space-y-3">
-                <p className="text-sm text-slate-600">
-                  Belum ada unit motor terdaftar. Klik Muat Data Contoh atau tambah unit motor baru.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => openAddVehicleModal('motorcycle')}
-                  className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  Tambah Motor Pertama
-                </button>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                    <tr>
-                      <th className="px-4 py-3">Armada Motor</th>
-                      <th className="px-4 py-3">Lokasi Unit</th>
-                      <th className="px-4 py-3">Plat</th>
-                      <th className="px-4 py-3 text-right">Tarif/Hari</th>
-                      <th className="px-4 py-3">Skema</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {motorcycleVehicles.map((v) => (
-                      <tr key={v.id} className="hover:bg-slate-50/70">
-                        <td className="px-4 py-3">
-                          <p className="font-semibold text-slate-900">{v.name}</p>
-                          <p className="text-xs text-slate-500">
-                            {v.brand} · {v.category} · {v.transmission} · {v.fuel}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3 text-xs text-slate-700 max-w-[200px]">
-                          {typeof v.locationLat === 'number' && typeof v.locationLng === 'number' ? (
-                            <a
-                              href={`https://www.google.com/maps?q=${v.locationLat},${v.locationLng}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-start gap-1 text-teal-700 hover:underline"
-                            >
-                              <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                              <span className="truncate">
-                                {v.locationLabel || `${v.locationLat.toFixed(4)}, ${v.locationLng.toFixed(4)}`}
-                              </span>
-                            </a>
-                          ) : (
-                            <span>{v.locationLabel || 'Manado & Sekitarnya'}</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 font-mono text-xs text-slate-700">
-                          {v.plateNumber}
-                        </td>
-                        <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900 whitespace-nowrap">
-                          {formatIDR(v.dailyRate)}
-                        </td>
-                        <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
-                          Lepas kunci · 2 helm SNI
-                        </td>
-                        <td className="px-4 py-3">
-                          <select
-                            value={v.status}
-                            onChange={async (e) => {
-                              await setVehicleStatus(v, e.target.value as VehicleStatus);
-                              await onRefreshVehicles();
-                            }}
-                            aria-label={`Status ${v.name}`}
-                            className={`text-xs font-semibold bg-slate-50 border border-slate-200 rounded-md px-2 py-1.5 ${VEHICLE_STATUS_LABELS[v.status].className}`}
-                          >
-                            <option value="available">Tersedia</option>
-                            <option value="rented">Disewa</option>
-                            <option value="maintenance">Servis</option>
-                          </select>
-                        </td>
-                        <td className="px-4 py-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => openEditRate(v)}
-                              title={`Ubah tarif ${v.name}`}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100 cursor-pointer"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                              Ubah Tarif
-                            </button>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await removeVehicle(v.id);
-                                await onRefreshVehicles();
-                              }}
-                              title="Hapus motor"
-                              className="p-2 text-slate-400 hover:text-red-700 rounded-lg hover:bg-red-50 cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 2: Bookings & Driver Assignment */}
+      {/* TAB 2: Bookings & Delivery Assignment */}
       {tab === 'bookings' && (
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
           {bookings.length === 0 ? (
             <div className="p-10 text-center text-sm text-slate-600">
-              Belum ada pesanan masuk dari pelanggan.
+              Belum ada pesanan masuk dari penyewa.
             </div>
           ) : (
             <>
@@ -920,15 +763,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         <p className="font-semibold text-slate-900">
                           {b.vehicleName}{' '}
                           <span className="font-normal text-slate-500">
-                            · {b.withDriver ? `Supir: ${b.driverName}` : 'Lepas Kunci'}
+                            · {b.withDriver ? `Kurir: ${b.driverName}` : 'Ambil Sendiri'}
                           </span>
                         </p>
                         <p>
-                          <span className="font-medium text-slate-700">Jemput:</span>{' '}
+                          <span className="font-medium text-slate-700">Alamat:</span>{' '}
                           {b.pickupLocation || '-'}
                         </p>
                         <p>
-                          <span className="font-medium text-slate-700">Tujuan:</span>{' '}
+                          <span className="font-medium text-slate-700">Catatan:</span>{' '}
                           {b.dropoffLocation || '-'}
                         </p>
                       </div>
@@ -946,7 +789,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                               await adminUpdateBookingAndNotify(
                                 b,
                                 nextStatus,
-                                b.withDriver ? b.driverName || driver.name : 'Lepas Kunci',
+                                b.withDriver ? b.driverName || driver.name : 'Ambil Sendiri',
                                 b.withDriver ? b.driverPhone || driver.phone : '-'
                               );
                               setFeedback(`Status ${b.bookingCode} diperbarui ke ${STATUS_LABELS[nextStatus].label} & notifikasi WA dicatat.`);
@@ -954,8 +797,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             className="text-xs font-semibold bg-slate-50 border border-slate-200 rounded-md px-2 py-1.5"
                           >
                             <option value="confirmed">Dikonfirmasi</option>
-                            <option value="en_route">Supir Menuju</option>
-                            <option value="active">Berlangsung</option>
+                            <option value="en_route">Sedang Diantar</option>
+                            <option value="active">Sedang Disewa</option>
                             <option value="completed">Selesai</option>
                             <option value="cancelled">Dibatalkan</option>
                           </select>
@@ -981,7 +824,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     <tr>
                       <th className="px-4 py-3 whitespace-nowrap">Kode</th>
                       <th className="px-4 py-3 whitespace-nowrap">Nama Pemesan</th>
-                      <th className="px-4 py-3">Armada &amp; Rute</th>
+                      <th className="px-4 py-3">Barang &amp; Alamat</th>
                       <th className="px-4 py-3 text-right whitespace-nowrap">Total</th>
                       <th className="px-4 py-3 whitespace-nowrap">Status</th>
                       <th className="px-4 py-3 text-right whitespace-nowrap">Lacak</th>
@@ -1016,14 +859,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
                           <td className="px-4 py-3 min-w-[220px]">
                             <p className="font-medium text-slate-900">{b.vehicleName}</p>
                             <p className="text-xs text-slate-500">
-                              {b.withDriver ? `Supir: ${b.driverName}` : 'Lepas Kunci'}
+                              {b.withDriver ? `Kurir: ${b.driverName}` : 'Ambil Sendiri'}
                             </p>
                             <p className="text-xs text-slate-600 mt-1 max-w-xs">
-                              <span className="font-medium text-slate-700">Jemput:</span>{' '}
+                              <span className="font-medium text-slate-700">Alamat:</span>{' '}
                               {b.pickupLocation || '-'}
                             </p>
                             <p className="text-xs text-slate-500 max-w-xs">
-                              <span className="font-medium text-slate-700">Tujuan:</span>{' '}
+                              <span className="font-medium text-slate-700">Catatan:</span>{' '}
                               {b.dropoffLocation || '-'}
                             </p>
                           </td>
@@ -1039,7 +882,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                 await adminUpdateBookingAndNotify(
                                   b,
                                   nextStatus,
-                                  b.withDriver ? b.driverName || driver.name : 'Lepas Kunci',
+                                  b.withDriver ? b.driverName || driver.name : 'Ambil Sendiri',
                                   b.withDriver ? b.driverPhone || driver.phone : '-'
                                 );
                                 setFeedback(`Status ${b.bookingCode} diperbarui ke ${STATUS_LABELS[nextStatus].label} & notifikasi WA dicatat.`);
@@ -1047,8 +890,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
                               className="text-xs font-semibold bg-slate-50 border border-slate-200 rounded-md px-2 py-1.5"
                             >
                               <option value="confirmed">Dikonfirmasi</option>
-                              <option value="en_route">Supir Menuju</option>
-                              <option value="active">Berlangsung</option>
+                              <option value="en_route">Sedang Diantar</option>
+                              <option value="active">Sedang Disewa</option>
                               <option value="completed">Selesai</option>
                               <option value="cancelled">Dibatalkan</option>
                             </select>
@@ -1139,7 +982,6 @@ export const AdminView: React.FC<AdminViewProps> = ({
             </button>
           </div>
 
-          {/* 4-Column KPI Row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5">
               <p className="text-xs text-slate-500">Pendapatan Kotor</p>
@@ -1160,14 +1002,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
               </p>
             </div>
             <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5">
-              <p className="text-xs text-slate-500">Okupansi Armada</p>
+              <p className="text-xs text-slate-500">Tingkat Penyewaan</p>
               <p className="font-display text-xl sm:text-2xl font-bold text-slate-900 tabular-nums mt-1">
                 {financeStats.occupancyPct}%
               </p>
             </div>
           </div>
 
-          {/* Chart & Payment Breakdown */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5">
               <h3 className="font-display text-sm font-semibold text-slate-900 mb-4">
@@ -1179,9 +1020,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                     <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#475569' }} />
                     <YAxis tick={{ fontSize: 12, fill: '#475569' }} />
-                    <Tooltip
-                      formatter={(value) => formatIDR(Number(value) * 1000)}
-                    />
+                    <Tooltip formatter={(value) => formatIDR(Number(value) * 1000)} />
                     <Bar dataKey="nilai" fill="#0f766e" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -1214,7 +1053,6 @@ export const AdminView: React.FC<AdminViewProps> = ({
             </div>
           </div>
 
-          {/* Add Expense Form + Ledger Table */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <form
               onSubmit={handleAddExpense}
@@ -1228,7 +1066,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 type="text"
                 value={expTitle}
                 onChange={(e) => setExpTitle(e.target.value)}
-                placeholder="Nama biaya (mis. Ganti oli)"
+                placeholder="Nama biaya (mis. Perawatan alat)"
                 className="w-full min-h-[40px] px-3 py-2 text-sm border border-slate-200 rounded-lg"
               />
               <div className="grid grid-cols-2 gap-2.5">
@@ -1333,22 +1171,20 @@ export const AdminView: React.FC<AdminViewProps> = ({
         </div>
       )}
 
-      {/* Add Vehicle Modal */}
-      {showVehicleModal && (
+      {/* Add Item Modal */}
+      {showItemModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/55 flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
-            onSubmit={handleSaveVehicle}
+            onSubmit={handleSaveItem}
             className="bg-white w-full sm:max-w-2xl rounded-t-2xl sm:rounded-xl border border-slate-200 max-h-[92vh] overflow-y-auto p-5 space-y-5"
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-display text-lg font-bold text-slate-900">
-                {vehModalType === 'motorcycle'
-                  ? 'Tambah Unit Motor Baru'
-                  : 'Tambah Unit Mobil Baru'}
+                Tambah Alat / Barang Sewa Baru
               </h3>
               <button
                 type="button"
-                onClick={() => setShowVehicleModal(false)}
+                onClick={() => setShowItemModal(false)}
                 className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -1358,102 +1194,148 @@ export const AdminView: React.FC<AdminViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               <label className="sm:col-span-2 block">
                 <span className="text-xs font-medium text-slate-700 block mb-1">
-                  {vehModalType === 'motorcycle' ? 'Nama Unit Motor' : 'Nama Unit Mobil'}
+                  Nama Alat / Barang
                 </span>
                 <input
                   required
                   type="text"
-                  value={vehName}
-                  onChange={(e) => setVehName(e.target.value)}
-                  placeholder={
-                    vehModalType === 'motorcycle'
-                      ? 'Contoh: Yamaha NMAX Turbo 155'
-                      : 'Contoh: Alphard Hybrid 2025'
-                  }
+                  value={itemName}
+                  onChange={(e) => setItemName(e.target.value)}
+                  placeholder="Contoh: Kamera Sony A7 IV + Lensa 24-70mm"
                   className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-lg"
                 />
               </label>
+
               <label className="block">
                 <span className="text-xs font-medium text-slate-700 block mb-1">Merek</span>
-                <input required type="text" value={vehBrand} onChange={(e) => setVehBrand(e.target.value)} className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-lg" />
+                <input
+                  required
+                  type="text"
+                  value={itemBrand}
+                  onChange={(e) => setItemBrand(e.target.value)}
+                  placeholder="Contoh: Sony, Eiger, Makita"
+                  className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-lg"
+                />
               </label>
+
               <label className="block">
-                <span className="text-xs font-medium text-slate-700 block mb-1">Plat Nomor</span>
-                <input required type="text" value={vehPlate} onChange={(e) => setVehPlate(e.target.value)} className="w-full min-h-[40px] px-3 py-2 font-mono border border-slate-200 rounded-lg" />
+                <span className="text-xs font-medium text-slate-700 block mb-1">Kode / SKU</span>
+                <input
+                  required
+                  type="text"
+                  value={itemSku}
+                  onChange={(e) => setItemSku(e.target.value)}
+                  className="w-full min-h-[40px] px-3 py-2 font-mono border border-slate-200 rounded-lg"
+                />
               </label>
+
               <label className="block">
                 <span className="text-xs font-medium text-slate-700 block mb-1">Kategori</span>
                 <select
-                  value={vehCategory}
-                  onChange={(e) => {
-                    const nextCat = e.target.value as VehicleCategory;
-                    setVehCategory(nextCat);
-                    if (nextCat === 'Motor Listrik') {
-                      setVehFuel('Listrik');
-                    }
-                  }}
+                  value={itemCategory}
+                  onChange={(e) => setItemCategory(e.target.value as VehicleCategory)}
                   className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-lg bg-white"
                 >
-                  {(vehModalType === 'motorcycle' ? MOTORCYCLE_CATEGORIES : CAR_CATEGORIES).map(
-                    (c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    )
-                  )}
+                  {ITEM_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
                 </select>
               </label>
+
               <label className="block">
-                <span className="text-xs font-medium text-slate-700 block mb-1">Transmisi</span>
-                <select value={vehTransmission} onChange={(e) => setVehTransmission(e.target.value as TransmissionType)} className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-lg bg-white">
-                  <option value="Otomatis">Otomatis</option>
-                  <option value="Manual">Manual</option>
+                <span className="text-xs font-medium text-slate-700 block mb-1">Kondisi Barang</span>
+                <select
+                  value={itemCondition}
+                  onChange={(e) => setItemCondition(e.target.value as ItemCondition)}
+                  className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-lg bg-white"
+                >
+                  {ITEM_CONDITIONS.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
                 </select>
               </label>
+
               <label className="block">
-                <span className="text-xs font-medium text-slate-700 block mb-1">Bahan Bakar</span>
-                <select value={vehFuel} onChange={(e) => setVehFuel(e.target.value as FuelType)} className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-lg bg-white">
-                  <option value="Bensin">Bensin</option>
-                  <option value="Hybrid">Hybrid</option>
-                  <option value="Listrik">Listrik</option>
-                  <option value="Diesel">Diesel</option>
-                </select>
+                <span className="text-xs font-medium text-slate-700 block mb-1">Stok Unit</span>
+                <input
+                  required
+                  type="number"
+                  min={0}
+                  max={999}
+                  value={itemStock}
+                  onChange={(e) => setItemStock(Number(e.target.value))}
+                  className="w-full min-h-[40px] px-3 py-2 tabular-nums border border-slate-200 rounded-lg"
+                />
               </label>
+
               <label className="block">
-                <span className="text-xs font-medium text-slate-700 block mb-1">Tarif/Hari (Rp)</span>
-                <input required type="number" min={25000} step={5000} value={vehRate} onChange={(e) => setVehRate(Number(e.target.value))} className="w-full min-h-[40px] px-3 py-2 tabular-nums border border-slate-200 rounded-lg" />
+                <span className="text-xs font-medium text-slate-700 block mb-1">Nama Pemilik / Toko</span>
+                <input
+                  type="text"
+                  value={itemOwnerName}
+                  onChange={(e) => setItemOwnerName(e.target.value)}
+                  placeholder="Contoh: Studio Manado"
+                  className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-lg"
+                />
               </label>
-              {isMotorcycleCategory(vehCategory) ? (
-                <div className="flex items-end">
-                  <p className="w-full min-h-[40px] px-3 py-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg flex items-center">
-                    Armada motor disewakan lepas kunci (termasuk 2 helm SNI).
-                  </p>
-                </div>
-              ) : (
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-700 block mb-1">Tarif Supir/Hari (Rp)</span>
-                  <input required type="number" min={0} step={5000} value={vehDriverFee} onChange={(e) => setVehDriverFee(Number(e.target.value))} className="w-full min-h-[40px] px-3 py-2 tabular-nums border border-slate-200 rounded-lg" />
-                </label>
-              )}
+
               <label className="block">
-                <span className="text-xs font-medium text-slate-700 block mb-1">
-                  {isMotorcycleCategory(vehCategory) ? 'Kapasitas Orang' : 'Jumlah Kursi'}
-                </span>
-                <input required type="number" min={1} max={isMotorcycleCategory(vehCategory) ? 2 : 16} value={vehSeats} onChange={(e) => setVehSeats(Number(e.target.value))} className="w-full min-h-[40px] px-3 py-2 tabular-nums border border-slate-200 rounded-lg" />
+                <span className="text-xs font-medium text-slate-700 block mb-1">Tarif Sewa / Hari (Rp)</span>
+                <input
+                  required
+                  type="number"
+                  min={1000}
+                  step={5000}
+                  value={itemRate}
+                  onChange={(e) => setItemRate(Number(e.target.value))}
+                  className="w-full min-h-[40px] px-3 py-2 tabular-nums border border-slate-200 rounded-lg"
+                />
               </label>
+
+              <label className="block">
+                <span className="text-xs font-medium text-slate-700 block mb-1">Biaya Antar (Rp)</span>
+                <input
+                  required
+                  type="number"
+                  min={0}
+                  step={5000}
+                  value={itemDeliveryFee}
+                  onChange={(e) => setItemDeliveryFee(Number(e.target.value))}
+                  className="w-full min-h-[40px] px-3 py-2 tabular-nums border border-slate-200 rounded-lg"
+                />
+              </label>
+
               <label className="sm:col-span-2 block">
-                <span className="text-xs font-medium text-slate-700 block mb-1">Deskripsi</span>
-                <textarea rows={2} value={vehDesc} onChange={(e) => setVehDesc(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                <span className="text-xs font-medium text-slate-700 block mb-1">Uang Jaminan / Deposit (Rp)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={10000}
+                  value={itemDeposit}
+                  onChange={(e) => setItemDeposit(Number(e.target.value))}
+                  className="w-full min-h-[40px] px-3 py-2 tabular-nums border border-slate-200 rounded-lg"
+                />
               </label>
+
+              <label className="sm:col-span-2 block">
+                <span className="text-xs font-medium text-slate-700 block mb-1">Deskripsi &amp; Kelengkapan</span>
+                <textarea
+                  rows={2}
+                  value={itemDesc}
+                  onChange={(e) => setItemDesc(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                />
+              </label>
+
               <LocationMapPicker
-                lat={vehLocationLat}
-                lng={vehLocationLng}
-                locationLabel={vehLocationLabel}
+                lat={itemLocationLat}
+                lng={itemLocationLng}
+                locationLabel={itemLocationLabel}
                 onChangeCoords={(nextLat, nextLng) => {
-                  setVehLocationLat(nextLat);
-                  setVehLocationLng(nextLng);
+                  setItemLocationLat(nextLat);
+                  setItemLocationLng(nextLng);
                 }}
-                onChangeLabel={setVehLocationLabel}
+                onChangeLabel={setItemLocationLabel}
               />
             </div>
 
@@ -1463,14 +1345,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 <div>
                   <h4 className="font-display text-sm font-semibold text-slate-900 flex items-center gap-1.5">
                     <ImagePlus className="w-4 h-4 text-teal-700" />
-                    Foto Tampilan Beranda (maks. 4 foto)
+                    Foto Barang (maks. 4 foto)
                   </h4>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Ambil foto langsung dari kamera ponsel atau pilih dari galeri. Foto utama tampil pertama di beranda.
                   </p>
                 </div>
                 <span className="text-[11px] font-medium text-slate-500 tabular-nums shrink-0">
-                  {vehPhotos.filter((u) => u.trim()).length}/4 terisi
+                  {itemPhotos.filter((u) => u.trim()).length}/4 terisi
                 </span>
               </div>
 
@@ -1478,15 +1360,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 {(
                   [
                     'Foto 1 · Utama (Sampul)',
-                    'Foto 2 · Tampak Samping',
-                    vehModalType === 'motorcycle'
-                      ? 'Foto 3 · Tampak Belakang'
-                      : 'Foto 3 · Interior / Kabin',
-                    'Foto 4 · Detail / Tambahan',
+                    'Foto 2 · Detail Kondisi',
+                    'Foto 3 · Kelengkapan',
+                    'Foto 4 · Tambahan',
                   ] as const
                 ).map((label, idx) => {
-                  const url = vehPhotos[idx] || '';
-                  const sizeKB = vehPhotoSizes[idx];
+                  const url = itemPhotos[idx] || '';
+                  const sizeKB = itemPhotoSizes[idx];
                   const isBusy = uploadingSlot === idx;
                   const isActive = activePhotoSlot === idx;
                   return (
@@ -1508,10 +1388,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setVehPhotos((prev) =>
+                              setItemPhotos((prev) =>
                                 prev.map((item, i) => (i === idx ? '' : item))
                               );
-                              setVehPhotoSizes((prev) =>
+                              setItemPhotoSizes((prev) =>
                                 prev.map((item, i) => (i === idx ? null : item))
                               );
                             }}
@@ -1567,7 +1447,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             onChange={(e) => {
                               const file = e.target.files?.[0] || null;
                               e.target.value = '';
-                              void handlePickVehiclePhoto(idx, file);
+                              void handlePickPhoto(idx, file);
                             }}
                           />
                         </label>
@@ -1586,7 +1466,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             onChange={(e) => {
                               const file = e.target.files?.[0] || null;
                               e.target.value = '';
-                              void handlePickVehiclePhoto(idx, file);
+                              void handlePickPhoto(idx, file);
                             }}
                           />
                         </label>
@@ -1601,65 +1481,71 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   Atau pilih cepat dari galeri studio untuk <span className="font-semibold text-teal-700">Foto {activePhotoSlot + 1}</span>:
                 </p>
                 <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                  {(vehModalType === 'motorcycle' ? MOTO_GALLERY_PRESETS : CAR_GALLERY_PRESETS).map(
-                    (preset) => (
-                      <button
-                        key={preset.url}
-                        type="button"
-                        onClick={() => {
-                          setVehPhotos((prev) =>
-                            prev.map((item, i) => (i === activePhotoSlot ? preset.url : item))
-                          );
-                          setVehPhotoSizes((prev) =>
-                            prev.map((item, i) => (i === activePhotoSlot ? null : item))
-                          );
-                          setActivePhotoSlot((prev) => (prev < 3 ? prev + 1 : 3));
-                        }}
-                        className="group shrink-0 w-20 text-left cursor-pointer"
-                      >
-                        <div className="aspect-[4/3] w-full rounded-md overflow-hidden border border-slate-200 group-hover:border-teal-700 bg-slate-100">
-                          <VehicleImage
-                            src={preset.url}
-                            alt={preset.label}
-                            className="w-full h-full object-cover"
-                            fallbackLabel={preset.label}
-                          />
-                        </div>
-                        <p className="text-[10px] text-slate-600 truncate mt-1">
-                          {preset.label}
-                        </p>
-                      </button>
-                    )
-                  )}
+                  {GALLERY_PRESETS.map((preset) => (
+                    <button
+                      key={preset.url}
+                      type="button"
+                      onClick={() => {
+                        setItemPhotos((prev) =>
+                          prev.map((item, i) => (i === activePhotoSlot ? preset.url : item))
+                        );
+                        setItemPhotoSizes((prev) =>
+                          prev.map((item, i) => (i === activePhotoSlot ? null : item))
+                        );
+                        setActivePhotoSlot((prev) => (prev < 3 ? prev + 1 : 3));
+                      }}
+                      className="group shrink-0 w-20 text-left cursor-pointer"
+                    >
+                      <div className="aspect-[4/3] w-full rounded-md overflow-hidden border border-slate-200 group-hover:border-teal-700 bg-slate-100">
+                        <VehicleImage
+                          src={preset.url}
+                          alt={preset.label}
+                          className="w-full h-full object-cover"
+                          fallbackLabel={preset.label}
+                        />
+                      </div>
+                      <p className="text-[10px] text-slate-600 truncate mt-1">
+                        {preset.label}
+                      </p>
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              {vehFormError && (
+              {itemFormError && (
                 <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                  {vehFormError}
+                  {itemFormError}
                 </p>
               )}
             </div>
 
             <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-              <button type="button" onClick={() => setShowVehicleModal(false)} className="min-h-[40px] px-4 py-2 text-sm text-slate-700 border border-slate-200 rounded-lg cursor-pointer">
+              <button
+                type="button"
+                onClick={() => setShowItemModal(false)}
+                className="min-h-[40px] px-4 py-2 text-sm text-slate-700 border border-slate-200 rounded-lg cursor-pointer"
+              >
                 Batal
               </button>
-              <button type="submit" disabled={savingVeh} className="min-h-[40px] px-5 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 cursor-pointer disabled:opacity-60">
-                {savingVeh ? 'Menyimpan...' : 'Simpan Armada'}
+              <button
+                type="submit"
+                disabled={savingItem}
+                className="min-h-[40px] px-5 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 cursor-pointer disabled:opacity-60"
+              >
+                {savingItem ? 'Menyimpan...' : 'Simpan Barang'}
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Edit Vehicle Rate Modal */}
-      {editingRateVehicle && (
+      {/* Edit Rate Modal */}
+      {editingRateItem && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/55 flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Ubah Tarif Armada"
+          aria-label="Ubah Tarif Barang"
         >
           <form
             onSubmit={handleSaveRates}
@@ -1668,16 +1554,16 @@ export const AdminView: React.FC<AdminViewProps> = ({
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="font-display text-lg font-bold text-slate-900">
-                  Ubah Tarif Armada
+                  Ubah Tarif Sewa
                 </h3>
                 <p className="text-xs text-slate-500">
-                  {editingRateVehicle.name} · {editingRateVehicle.plateNumber} ·{' '}
-                  {editingRateVehicle.locationLabel || 'Manado & Sekitarnya'}
+                  {editingRateItem.name} · {editingRateItem.plateNumber} ·{' '}
+                  {editingRateItem.locationLabel || 'Manado & Sekitarnya'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setEditingRateVehicle(null)}
+                onClick={() => setEditingRateItem(null)}
                 aria-label="Tutup"
                 className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg cursor-pointer"
               >
@@ -1688,7 +1574,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
             <div className="space-y-4 text-sm">
               <label className="block">
                 <span className="text-xs font-medium text-slate-700 block mb-1">
-                  Tarif Sewa per Hari (Rp)
+                  Tarif Sewa / Hari (Rp)
                 </span>
                 <input
                   required
@@ -1704,10 +1590,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   Tampilan harga: {formatIDR(Number(editDailyRate) || 0)} / hari
                 </span>
                 <div className="flex flex-wrap gap-1.5 mt-2">
-                  {(isMotorcycleCategory(editingRateVehicle.category)
-                    ? [-25000, 25000, 50000, 100000]
-                    : [-50000, 50000, 100000, 250000]
-                  ).map((delta) => (
+                  {[-25000, 25000, 50000, 100000].map((delta) => (
                     <button
                       key={delta}
                       type="button"
@@ -1724,30 +1607,24 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 </div>
               </label>
 
-              {isMotorcycleCategory(editingRateVehicle.category) ? (
-                <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2.5">
-                  Armada motor disewakan lepas kunci (termasuk 2 helm SNI dan jas hujan).
-                </p>
-              ) : (
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-700 block mb-1">
-                    Tarif Pengemudi per Hari (Rp)
-                  </span>
-                  <input
-                    required
-                    type="number"
-                    min={0}
-                    max={20000000}
-                    step={1000}
-                    value={editDriverFee}
-                    onChange={(e) => setEditDriverFee(e.target.value)}
-                    className="w-full min-h-[44px] px-3 py-2 font-mono tabular-nums text-base font-semibold border border-slate-300 rounded-lg"
-                  />
-                  <span className="block text-xs text-slate-600 tabular-nums mt-1">
-                    Tampilan biaya supir: {formatIDR(Number(editDriverFee) || 0)} / hari
-                  </span>
-                </label>
-              )}
+              <label className="block">
+                <span className="text-xs font-medium text-slate-700 block mb-1">
+                  Biaya Antar (Rp)
+                </span>
+                <input
+                  required
+                  type="number"
+                  min={0}
+                  max={20000000}
+                  step={1000}
+                  value={editDeliveryFee}
+                  onChange={(e) => setEditDeliveryFee(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 font-mono tabular-nums text-base font-semibold border border-slate-300 rounded-lg"
+                />
+                <span className="block text-xs text-slate-600 tabular-nums mt-1">
+                  Tampilan biaya antar: {formatIDR(Number(editDeliveryFee) || 0)}
+                </span>
+              </label>
 
               {editRateError && (
                 <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
@@ -1759,7 +1636,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
             <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
               <button
                 type="button"
-                onClick={() => setEditingRateVehicle(null)}
+                onClick={() => setEditingRateItem(null)}
                 className="min-h-[42px] px-4 py-2 text-sm text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
               >
                 Batal

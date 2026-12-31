@@ -341,10 +341,10 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
   const currentStatusText = liveLoc
     ? DRIVER_STATUS_LABELS[liveLoc.status]
     : previewStep === 0
-      ? 'Menuju titik jemput'
+      ? 'Kurir menuju lokasi'
       : previewStep === preset.waypoints.length - 1
-        ? 'Perjalanan selesai'
-        : 'Dalam perjalanan (Pratinjau Rute)';
+        ? 'Pengantaran selesai'
+        : 'Dalam pengantaran (Pratinjau Rute)';
 
   const etaDisplay = liveLoc
     ? `${liveLoc.etaMinutes} menit`
@@ -357,7 +357,7 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
   const driverPhoneDisplay = liveLoc?.driverPhone || activeBooking?.driverPhone || '081290112233';
   const vehicleLabel = activeBooking
     ? `${activeBooking.vehicleName} · ${activeBooking.vehiclePlate}`
-    : 'Armada Manado & Sekitarnya';
+    : 'Pengantaran Manado & Sekitarnya';
 
   const handleAdvanceStep = async () => {
     if (liveLoc && isAdmin && activeBooking) {
@@ -389,8 +389,8 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
         </h1>
         <p className="text-sm text-slate-600 leading-relaxed">
           {userSignedIn
-            ? 'Fitur pelacakan posisi pengemudi secara real-time hanya dapat diakses oleh akun administrator OtoKlikAja (limcineline2@gmail.com).'
-            : 'Silakan masuk menggunakan akun administrator (limcineline2@gmail.com) untuk membuka peta pelacakan pengemudi secara real-time.'}
+            ? 'Fitur pelacakan posisi kurir pengantaran secara real-time hanya dapat diakses oleh akun administrator OtoKlikAja (limcineline2@gmail.com).'
+            : 'Silakan masuk menggunakan akun administrator (limcineline2@gmail.com) untuk membuka peta pelacakan pengantaran barang secara real-time.'}
         </p>
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           {!userSignedIn && (
@@ -407,7 +407,7 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
             onClick={onGoToFleet}
             className="min-h-[44px] px-5 py-2.5 text-sm font-semibold text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
           >
-            Kembali ke Armada
+            Kembali ke Beranda
           </button>
         </div>
       </div>
@@ -419,12 +419,12 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 pb-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
-            Pelacakan Pengemudi (Admin)
+            Pelacakan Pengantaran (Admin)
           </h1>
           <p className="text-sm text-slate-600 mt-1">
             {activeBooking
-              ? `Memantau pesanan ${activeBooking.bookingCode} secara langsung dari database.`
-              : 'Pratinjau koridor rute armada aktif — pilih pesanan masuk untuk memantau posisi pengemudi.'}
+              ? `Memantau pengantaran ${activeBooking.bookingCode} secara langsung dari database.`
+              : 'Pratinjau koridor pengantaran — pilih pesanan masuk untuk memantau posisi kurir.'}
           </p>
         </div>
 
@@ -480,25 +480,25 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
                     {/* Pickup Pin */}
                     <AdvancedMarker
                       position={{ lat: pickupLat, lng: pickupLng }}
-                      title="Titik Jemput"
+                      title="Alamat Antar"
                     >
                       <div className="px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-semibold shadow-md whitespace-nowrap">
-                        Jemput
+                        Antar
                       </div>
                     </AdvancedMarker>
                     {/* Destination Pin */}
                     <AdvancedMarker
                       position={{ lat: destLat, lng: destLng }}
-                      title="Tujuan"
+                      title="Titik Mitra"
                     >
                       <div className="px-2.5 py-1 rounded-md bg-white text-slate-900 border border-slate-300 text-[11px] font-semibold shadow-md whitespace-nowrap">
                         Tujuan
                       </div>
                     </AdvancedMarker>
-                    {/* Live Driver Marker */}
+                    {/* Live Courier Marker */}
                     <AdvancedMarker
                       position={{ lat: driverLat, lng: driverLng }}
-                      title={`Pengemudi ${driverNameDisplay}`}
+                      title={`Kurir ${driverNameDisplay}`}
                     >
                       <div className="px-3 py-1.5 rounded-full bg-teal-700 text-white text-xs font-bold shadow-lg border-2 border-white whitespace-nowrap">
                         {driverNameDisplay.split(' ')[0]} · {speedDisplay}
@@ -509,8 +509,8 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setRecenterSignal((prev) => prev + 1)}
-                  title="Pusatkan peta ke posisi pengemudi"
-                  aria-label="Pusatkan peta ke posisi pengemudi"
+                  title="Pusatkan peta ke posisi kurir"
+                  aria-label="Pusatkan peta ke posisi kurir"
                   className="absolute bottom-4 left-4 z-10 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-800 bg-white/95 border border-slate-200 rounded-lg shadow-sm hover:bg-white cursor-pointer"
                 >
                   <Crosshair className="w-3.5 h-3.5 text-teal-700" />
@@ -524,7 +524,7 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
                   Peta Google Maps sedang memuat konfigurasi kunci API
                 </p>
                 <p className="text-sm text-slate-600 mt-1 max-w-md tabular-nums">
-                  Koordinat pengemudi saat ini: {driverLat.toFixed(4)}, {driverLng.toFixed(4)}
+                  Koordinat kurir saat ini: {driverLat.toFixed(4)}, {driverLng.toFixed(4)}
                 </p>
               </div>
             )}
@@ -598,13 +598,13 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
                   </div>
                 )}
                 <div>
-                  <p className="text-xs text-slate-500">Titik jemput</p>
+                  <p className="text-xs text-slate-500">Alamat antar</p>
                   <p className="font-medium text-slate-800">
                     {activeBooking?.pickupLocation || preset.pickup.label}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500">Tujuan</p>
+                  <p className="text-xs text-slate-500">Catatan / tujuan</p>
                   <p className="font-medium text-slate-800">
                     {activeBooking?.dropoffLocation || preset.dest.label}
                   </p>
@@ -621,14 +621,14 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
                 <a
                   href={buildWhatsappUrl(
                     driverPhoneDisplay,
-                    `Halo ${driverNameDisplay}, saya ingin menanyakan posisi penjemputan untuk pesanan ${activeBooking?.bookingCode || 'OtoKlikAja'}.`
+                    `Halo ${driverNameDisplay}, saya ingin menanyakan posisi pengantaran barang untuk pesanan ${activeBooking?.bookingCode || 'OtoKlikAja'}.`
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 transition-colors"
                 >
                   <MessageCircle className="w-4 h-4" />
-                  WhatsApp Supir
+                  WhatsApp Kurir
                 </a>
                 <a
                   href={`tel:${driverPhoneDisplay}`}
@@ -649,7 +649,7 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
                 {isAdmin && liveLoc
                   ? advancing
                     ? 'Memperbarui GPS...'
-                    : 'Perbarui Posisi Pengemudi (Live)'
+                    : 'Perbarui Posisi Kurir (Live)'
                   : 'Simulasi Pergerakan Berikutnya'}
               </button>
 
@@ -669,7 +669,7 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
                   onClick={onGoToFleet}
                   className="w-full min-h-[40px] text-xs font-medium text-teal-700 hover:underline cursor-pointer"
                 >
-                  Pesan armada pertama Anda untuk pelacakan langsung
+                  Kembali ke beranda untuk membuat pesanan pertama
                 </button>
               )}
             </div>

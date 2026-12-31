@@ -26,41 +26,41 @@ export function buildWhatsappMessage(
 ): string {
   const paymentLabel = PAYMENT_METHOD_LABELS[booking.paymentMethod]?.label || booking.paymentMethod;
   const driverLine = booking.withDriver
-    ? `Pengemudi: ${booking.driverName || 'Sedang ditugaskan'} (${booking.driverPhone || '-'})`
-    : 'Layanan: Lepas Kunci';
+    ? `Pengantaran / Kurir: ${booking.driverName || 'Sedang ditugaskan'} (${booking.driverPhone || '-'})`
+    : 'Serah Terima: Ambil Sendiri';
 
   switch (type) {
     case 'driver_assigned':
       return [
-        `Halo ${booking.customerName}, pengemudi untuk pesanan *${booking.bookingCode}* telah ditugaskan.`,
+        `Halo ${booking.customerName}, kurir untuk pesanan *${booking.bookingCode}* telah ditugaskan.`,
         '',
-        `Armada: ${booking.vehicleName} (${booking.vehiclePlate})`,
+        `Alat / Barang: ${booking.vehicleName} (${booking.vehiclePlate})`,
         driverLine,
-        `Titik Jemput: ${booking.pickupLocation}`,
-        `Tujuan: ${booking.dropoffLocation}`,
+        `Alamat Antar / Ambil: ${booking.pickupLocation}`,
+        `Catatan Lokasi: ${booking.dropoffLocation}`,
         '',
-        'Tim operasional OtoKlikAja akan mengoordinasikan penjemputan Anda dan menghubungi melalui WhatsApp jika ada pembaruan.',
+        'Tim operasional OtoKlikAja akan mengoordinasikan serah terima barang Anda melalui WhatsApp.',
       ].join('\n');
     case 'driver_arriving':
       return [
-        `Halo ${booking.customerName}, pengemudi ${booking.driverName} sedang menuju lokasi penjemputan Anda untuk pesanan *${booking.bookingCode}*.`,
+        `Halo ${booking.customerName}, kurir ${booking.driverName} sedang menuju lokasi Anda untuk pesanan *${booking.bookingCode}*.`,
         '',
-        `Armada: ${booking.vehicleName} (${booking.vehiclePlate})`,
-        `Titik Jemput: ${booking.pickupLocation}`,
-        `Tujuan: ${booking.dropoffLocation}`,
-        `Kontak Supir: ${booking.driverPhone}`,
+        `Alat / Barang: ${booking.vehicleName} (${booking.vehiclePlate})`,
+        `Alamat Antar: ${booking.pickupLocation}`,
+        `Catatan: ${booking.dropoffLocation}`,
+        `Kontak Kurir: ${booking.driverPhone}`,
         '',
-        'Mohon bersiap 5 menit sebelum kedatangan. Terima kasih telah menggunakan OtoKlikAja.',
+        'Mohon bersiap menerima barang Anda. Terima kasih telah menyewa di OtoKlikAja.',
       ].join('\n');
     case 'trip_completed':
       return [
-        `Terima kasih ${booking.customerName}! Perjalanan Anda untuk pesanan *${booking.bookingCode}* telah selesai.`,
+        `Terima kasih ${booking.customerName}! Masa sewa untuk pesanan *${booking.bookingCode}* telah selesai.`,
         '',
-        `Armada: ${booking.vehicleName}`,
+        `Alat / Barang: ${booking.vehicleName}`,
         `Periode: ${formatShortDate(booking.startDate)} - ${formatShortDate(booking.endDate)} (${booking.days} hari)`,
         `Total Dibayar: ${formatIDR(booking.totalAmount)}`,
         '',
-        'Semoga perjalanan Anda menyenangkan dan sampai jumpa di pemesanan berikutnya bersama OtoKlikAja.',
+        'Sampai jumpa di penyewaan alat & barang berikutnya bersama OtoKlikAja.',
       ].join('\n');
     case 'payment_receipt':
       return [
@@ -80,13 +80,13 @@ export function buildWhatsappMessage(
         '',
         `Halo ${booking.customerName}, pembayaran instan Anda sebesar *${formatIDR(booking.totalAmount)}* (${paymentLabel}) telah *LUNAS*.`,
         '',
-        `Armada: ${booking.vehicleName} (${booking.vehiclePlate})`,
+        `Alat / Barang: ${booking.vehicleName} (${booking.vehiclePlate})`,
         `Periode: ${formatShortDate(booking.startDate)} - ${formatShortDate(booking.endDate)} (${booking.days} hari)`,
-        `Titik Jemput: ${booking.pickupLocation}`,
-        `Tujuan: ${booking.dropoffLocation}`,
+        `Alamat Antar / Ambil: ${booking.pickupLocation}`,
+        `Catatan: ${booking.dropoffLocation}`,
         driverLine,
         '',
-        `Mohon konfirmasi bukti pembayaran ke WhatsApp Admin OtoKlikAja (${ADMIN_WHATSAPP_DISPLAY}). Tim kami akan segera mengoordinasikan keberangkatan armada Anda.`,
+        `Mohon konfirmasi bukti pembayaran ke WhatsApp Admin OtoKlikAja (${ADMIN_WHATSAPP_DISPLAY}). Tim kami akan segera menyiapkan barang sewaan Anda.`,
       ].join('\n');
   }
 }
@@ -98,8 +98,8 @@ export function buildWhatsappUrl(phone: string, message: string): string {
 
 export const WHATSAPP_TYPE_LABELS: Record<WhatsappMessageType, string> = {
   booking_confirmed: 'Konfirmasi Pesanan',
-  driver_assigned: 'Penugasan Pengemudi',
-  driver_arriving: 'Supir Menuju Lokasi',
-  trip_completed: 'Perjalanan Selesai',
+  driver_assigned: 'Penugasan Kurir',
+  driver_arriving: 'Kurir Menuju Lokasi',
+  trip_completed: 'Sewa Selesai',
   payment_receipt: 'Bukti Pembayaran',
 };

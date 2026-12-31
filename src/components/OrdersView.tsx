@@ -131,17 +131,17 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
         bookings.length === 0 ? (
           <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
             <p className="font-display text-base font-semibold text-slate-900 mb-1">
-              Belum ada pesanan aktif
+              Belum ada pesanan sewa
             </p>
             <p className="text-sm text-slate-600 mb-4">
-              Pilih mobil dari katalog kami untuk memulai pemesanan instan pertama Anda.
+              Pilih alat atau barang di beranda untuk memulai pemesanan instan pertama Anda.
             </p>
             <button
               type="button"
               onClick={onGoToFleet}
               className="min-h-[42px] px-5 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors cursor-pointer"
             >
-              Jelajahi Armada
+              Buka Beranda
             </button>
           </div>
         ) : (
@@ -177,10 +177,13 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                     </h3>
 
                     <p className="text-xs sm:text-sm text-slate-600 tabular-nums">
-                      {formatShortDate(b.startDate)} – {formatShortDate(b.endDate)} ({b.days} hari) · {b.withDriver ? `Supir: ${b.driverName}` : 'Lepas Kunci'}
+                      {formatShortDate(b.startDate)} – {formatShortDate(b.endDate)} ({b.days} hari) · {b.withDriver ? `Antar Kurir: ${b.driverName}` : 'Ambil Sendiri'}
                     </p>
                     <p className="text-xs text-slate-600">
-                      Jemput: <span className="font-medium text-slate-800">{b.pickupLocation}</span> · Tujuan: <span className="font-medium text-slate-800">{b.dropoffLocation}</span>
+                      Penyewa: <span className="font-medium text-slate-800">{b.customerName}</span> ({b.customerPhone})
+                    </p>
+                    <p className="text-xs text-slate-600">
+                      Alamat: <span className="font-medium text-slate-800">{b.pickupLocation}</span> · Catatan: <span className="font-medium text-slate-800">{b.dropoffLocation}</span>
                     </p>
                   </div>
 

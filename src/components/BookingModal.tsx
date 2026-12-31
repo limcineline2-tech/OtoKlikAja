@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import {
   Booking,
-  isMotorcycleCategory,
   PAYMENT_METHOD_LABELS,
   PaymentMethod,
   Vehicle,
@@ -41,8 +40,7 @@ interface BookingModalProps {
   onViewOrders: () => void;
 }
 
-const CAR_INSURANCE_PER_DAY = 75000;
-const MOTO_INSURANCE_PER_DAY = 25000;
+const PROTECTION_PER_DAY = 15000;
 
 function generateVaNumber(method: PaymentMethod): string {
   if (method === 'VA_BCA') return `8808 ${ADMIN_WHATSAPP_NUMBER}`;
@@ -107,23 +105,18 @@ const QrisPaymentCard: React.FC<{
           aria-label="Kode QRIS pembayaran OtoKlikAja"
         >
           <rect x="0" y="0" width="29" height="29" fill="#ffffff" />
-          {/* Top-left finder */}
           <rect x="2" y="2" width="7" height="7" fill="#0f172a" />
           <rect x="3" y="3" width="5" height="5" fill="#ffffff" />
           <rect x="4" y="4" width="3" height="3" fill="#0f172a" />
-          {/* Top-right finder */}
           <rect x="20" y="2" width="7" height="7" fill="#0f172a" />
           <rect x="21" y="3" width="5" height="5" fill="#ffffff" />
           <rect x="22" y="4" width="3" height="3" fill="#0f172a" />
-          {/* Bottom-left finder */}
           <rect x="2" y="20" width="7" height="7" fill="#0f172a" />
           <rect x="3" y="21" width="5" height="5" fill="#ffffff" />
           <rect x="4" y="22" width="3" height="3" fill="#0f172a" />
-          {/* Alignment pattern */}
           <rect x="18" y="18" width="5" height="5" fill="#0f766e" />
           <rect x="19" y="19" width="3" height="3" fill="#ffffff" />
           <rect x="20" y="20" width="1" height="1" fill="#0f766e" />
-          {/* Data modules */}
           {modules.map((m) => (
             <rect
               key={`${m.x}-${m.y}`}
@@ -170,8 +163,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [dropoffLocation, setDropoffLocation] = useState('');
   const [startDate, setStartDate] = useState(initialStartDate);
   const [endDate, setEndDate] = useState(initialEndDate);
-  const [withDriver, setWithDriver] = useState(initialWithDriver);
-  const [includeInsurance, setIncludeInsurance] = useState(true);
+  const [useDelivery, setUseDelivery] = useState(initialWithDriver);
+  const [includeProtection, setIncludeProtection] = useState(true);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('QRIS');
 
   const [paymentRef] = useState(
@@ -202,25 +195,23 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     secondsLeft % 60
   ).padStart(2, '0')}`;
 
-  const isMoto = isMotorcycleCategory(vehicle.category);
-  const effectiveWithDriver = isMoto ? false : withDriver;
-  const insurancePerDay = isMoto ? MOTO_INSURANCE_PER_DAY : CAR_INSURANCE_PER_DAY;
   const days = calcRentalDays(startDate, endDate);
   const basePrice = vehicle.dailyRate * days;
-  const driverFee = effectiveWithDriver ? vehicle.driverFeePerDay * days : 0;
-  const insuranceFee = includeInsurance ? insurancePerDay * days : 0;
-  const totalAmount = basePrice + driverFee + insuranceFee;
+  const deliveryFee = useDelivery ? vehicle.driverFeePerDay : 0;
+  const protectionFee = includeProtection ? PROTECTION_PER_DAY * days : 0;
+  const totalAmount = basePrice + deliveryFee + protectionFee;
 
   const prePaymentWaMessage = [
-    `Halo Admin OtoKlikAja (${ADMIN_WHATSAPP_DISPLAY}), saya ingin konfirmasi pembayaran pesanan:`,
+    `Halo Admin OtoKlikAja (${ADMIN_WHATSAPP_DISPLAY}), saya ingin konfirmasi pembayaran sewa:`,
     '',
     `Ref Pembayaran: *${paymentRef}*`,
     `Nama: ${customerName || '-'}`,
     `No. WA Pemesan: ${customerPhone || '-'}`,
-    `Armada: ${vehicle.name} (${vehicle.plateNumber})`,
+    `Alat / Barang: ${vehicle.name} (${vehicle.plateNumber})`,
     `Periode: ${formatShortDate(startDate)} – ${formatShortDate(endDate)} (${days} hari)`,
-    `Jemput: ${pickupLocation || '-'}`,
-    `Tujuan: ${dropoffLocation || '-'}`,
+    `Serah Terima: ${useDelivery ? 'Antar ke Lokasi' : 'Ambil Sendiri'}`,
+    `Alamat: ${pickupLocation || '-'}`,
+    `Catatan Lokasi: ${dropoffLocation || '-'}`,
     `Metode: ${PAYMENT_METHOD_LABELS[paymentMethod].label}`,
     `Total Bayar: *${formatIDR(totalAmount)}*`,
   ].join('\n');
@@ -234,8 +225,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       return;
     }
 
-    if (!pickupLocation.trim() || !dropoffLocation.trim()) {
-      setErrorMsg('Mohon isi lokasi penjemputan dan tujuan perjalanan.');
+    if (!pickupLocation.trim()) {
+      setErrorMsg(
+        useDelivery
+          ? 'Mohon isi alamat pengantaran alat/barang Anda.'
+          : 'Mohon isi lokasi pengambilan atau patokan tempat Anda.'
+      );
       return;
     }
 
@@ -259,13 +254,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         customerName,
         customerPhone,
         pickupLocation,
-        dropoffLocation,
+        dropoffLocation: dropoffLocation.trim() || (vehicle.locationLabel || 'Manado'),
         startDate,
         endDate,
         days,
-        withDriver: effectiveWithDriver,
+        withDriver: useDelivery,
         paymentMethod,
-        insuranceFee,
+        insuranceFee: protectionFee,
       });
 
       setConfirmedResult({
@@ -306,7 +301,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       ? 'Pesanan & Pembayaran Berhasil'
       : step === 'payment'
         ? `Pembayaran ${PAYMENT_METHOD_LABELS[paymentMethod].label}`
-        : 'Pemesanan & Pembayaran';
+        : 'Sewa Alat & Pembayaran';
 
   const modalSubtitle =
     step === 'confirmed' && confirmedResult
@@ -322,7 +317,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Pemesanan dan Pembayaran Instan"
+      aria-label="Sewa Alat dan Pembayaran Instan"
     >
       <div className="bg-white w-full sm:max-w-3xl max-h-[92vh] sm:max-h-[88vh] rounded-t-2xl sm:rounded-xl border border-slate-200 flex flex-col overflow-hidden">
         {/* Modal Header */}
@@ -362,7 +357,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm border-b border-slate-200 pb-5">
                 <div>
-                  <p className="text-xs text-slate-500">Armada &amp; Periode</p>
+                  <p className="text-xs text-slate-500">Alat / Barang &amp; Periode</p>
                   <p className="font-semibold text-slate-900">
                     {confirmedResult.booking.vehicleName}
                   </p>
@@ -372,24 +367,21 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500">Layanan &amp; Lokasi</p>
+                  <p className="text-xs text-slate-500">Serah Terima &amp; Lokasi</p>
                   <p className="font-semibold text-slate-900">
                     {confirmedResult.booking.withDriver
-                      ? `${confirmedResult.booking.driverName} (${confirmedResult.booking.driverPhone})`
-                      : isMoto
-                        ? 'Lepas Kunci (termasuk 2 helm SNI)'
-                        : 'Lepas Kunci'}
+                      ? `Antar Kurir · ${confirmedResult.booking.driverName}`
+                      : 'Ambil Sendiri di Titik Mitra'}
                   </p>
                   <p className="text-slate-600 text-xs sm:text-sm mt-0.5">
-                    Jemput: {confirmedResult.booking.pickupLocation}
+                    Alamat: {confirmedResult.booking.pickupLocation}
                   </p>
                   <p className="text-slate-600 text-xs sm:text-sm">
-                    Tujuan: {confirmedResult.booking.dropoffLocation}
+                    Catatan: {confirmedResult.booking.dropoffLocation}
                   </p>
                 </div>
               </div>
 
-              {/* WhatsApp Confirmation Preview */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="font-display text-sm font-semibold text-slate-900">
@@ -446,7 +438,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             </div>
           ) : step === 'payment' ? (
             <div className="space-y-5">
-              {/* Countdown & Amount Banner */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-slate-900 text-white rounded-xl tabular-nums">
                 <div>
                   <p className="text-xs text-slate-300">Total Pembayaran</p>
@@ -460,7 +451,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </div>
               </div>
 
-              {/* Payment Method Details */}
               {paymentMethod === 'QRIS' ? (
                 <div className="space-y-4">
                   <QrisPaymentCard
@@ -523,7 +513,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </div>
               )}
 
-              {/* Direct WA Admin link from payment step */}
               <div className="text-center">
                 <a
                   href={buildWhatsappUrl(ADMIN_WHATSAPP_NUMBER, prePaymentWaMessage)}
@@ -544,7 +533,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             </div>
           ) : (
             <form id="booking-form" onSubmit={handleProceedToPayment} className="space-y-6">
-              {/* Vehicle Mini Summary */}
+              {/* Item Mini Summary */}
               <div className="flex items-center gap-4 pb-4 border-b border-slate-200">
                 <div className="w-24 h-18 rounded-lg overflow-hidden bg-slate-100 border border-slate-200 shrink-0">
                   <VehicleImage
@@ -556,24 +545,28 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-xs text-slate-500">
-                    {isMoto ? 'Motor' : 'Mobil'} · {vehicle.brand} · {vehicle.category} · {vehicle.transmission}
+                    {vehicle.category} · {vehicle.condition || 'Sangat Baik'} · {vehicle.ownerName || 'Mitra OtoKlikAja'}
                   </p>
                   <p className="font-display text-base font-bold text-slate-900 truncate">
                     {vehicle.name}
                   </p>
                   <p className="text-xs text-slate-600 tabular-nums mt-0.5">
-                    {isMoto
-                      ? `${formatIDR(vehicle.dailyRate)}/hari · Lepas kunci · 2 helm SNI`
-                      : `${formatIDR(vehicle.dailyRate)}/hari · Supir +${formatIDR(vehicle.driverFeePerDay)}/hari`}
+                    {formatIDR(vehicle.dailyRate)}/hari
+                    {vehicle.driverFeePerDay > 0
+                      ? ` · Antar +${formatIDR(vehicle.driverFeePerDay)}`
+                      : ' · Gratis antar'}
+                    {vehicle.deposit && vehicle.deposit > 0
+                      ? ` · Deposit ${formatIDR(vehicle.deposit)} (dibayar saat serah terima)`
+                      : ''}
                   </p>
                 </div>
               </div>
 
-              {/* Customer & Trip Form */}
+              {/* Customer & Rental Form */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="block">
                   <span className="block text-xs font-medium text-slate-700 mb-1">
-                    Nama lengkap
+                    Nama lengkap penyewa
                   </span>
                   <input
                     required
@@ -587,7 +580,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
                 <label className="block">
                   <span className="block text-xs font-medium text-slate-700 mb-1">
-                    Nomor WhatsApp pemesan
+                    Nomor WhatsApp penyewa
                   </span>
                   <input
                     required
@@ -601,7 +594,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
                 <label className="block">
                   <span className="block text-xs font-medium text-slate-700 mb-1">
-                    Tanggal ambil
+                    Tanggal mulai sewa
                   </span>
                   <input
                     required
@@ -628,65 +621,59 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
                 <label className="block sm:col-span-2">
                   <span className="block text-xs font-medium text-slate-700 mb-1">
-                    Lokasi penjemputan
+                    Alamat pengantaran / lokasi ambil
                   </span>
                   <input
                     required
                     type="text"
                     value={pickupLocation}
                     onChange={(e) => setPickupLocation(e.target.value)}
-                    placeholder="Contoh: Bandara Sam Ratulangi atau alamat lengkap penjemputan"
+                    placeholder={
+                      useDelivery
+                        ? 'Contoh: Jl. Sam Ratulangi No. 12, Wenang, Manado'
+                        : `Contoh: Ambil di ${vehicle.locationLabel || 'titik mitra Manado'}`
+                    }
                     className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-200 rounded-lg"
                   />
                 </label>
 
                 <label className="block sm:col-span-2">
                   <span className="block text-xs font-medium text-slate-700 mb-1">
-                    Tujuan perjalanan
+                    Catatan / patokan lokasi
                   </span>
                   <input
-                    required
                     type="text"
                     value={dropoffLocation}
                     onChange={(e) => setDropoffLocation(e.target.value)}
-                    placeholder="Contoh: Tomohon, Boulevard Manado, atau alamat tujuan"
+                    placeholder="Contoh: Depan minimarket, jam serah terima 09.00 WITA"
                     className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-200 rounded-lg"
                   />
-                  <span className="block text-[11px] text-slate-500 mt-1">
-                    Isi nama jalan, hotel, bandara, atau patokan lengkap sesuai lokasi Anda.
-                  </span>
                 </label>
               </div>
 
               {/* Service Options */}
               <div className="flex flex-wrap items-center gap-5 py-2 border-y border-slate-100 text-sm">
-                {isMoto ? (
-                  <p className="text-slate-700 font-medium">
-                    Lepas kunci · termasuk 2 helm SNI dan jas hujan
-                  </p>
-                ) : (
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={withDriver}
-                      onChange={(e) => setWithDriver(e.target.checked)}
-                      className="w-4 h-4 accent-teal-700"
-                    />
-                    <span className="text-slate-800">
-                      Termasuk pengemudi (+{formatIDR(vehicle.driverFeePerDay)}/hari)
-                    </span>
-                  </label>
-                )}
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={useDelivery}
+                    onChange={(e) => setUseDelivery(e.target.checked)}
+                    className="w-4 h-4 accent-teal-700"
+                  />
+                  <span className="text-slate-800">
+                    Antar ke lokasi (+{formatIDR(vehicle.driverFeePerDay)})
+                  </span>
+                </label>
 
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={includeInsurance}
-                    onChange={(e) => setIncludeInsurance(e.target.checked)}
+                    checked={includeProtection}
+                    onChange={(e) => setIncludeProtection(e.target.checked)}
                     className="w-4 h-4 accent-teal-700"
                   />
                   <span className="text-slate-800">
-                    Asuransi perjalanan (+{formatIDR(insurancePerDay)}/hari)
+                    Proteksi kerusakan alat (+{formatIDR(PROTECTION_PER_DAY)}/hari)
                   </span>
                 </label>
               </div>
@@ -728,28 +715,31 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2 text-sm tabular-nums">
                 <div className="flex justify-between text-slate-600">
                   <span>
-                    Sewa armada ({days} hari × {formatIDR(vehicle.dailyRate)})
+                    Sewa alat ({days} hari × {formatIDR(vehicle.dailyRate)})
                   </span>
                   <span>{formatIDR(basePrice)}</span>
                 </div>
-                {effectiveWithDriver && (
+                {useDelivery && (
                   <div className="flex justify-between text-slate-600">
-                    <span>
-                      Biaya pengemudi ({days} hari × {formatIDR(vehicle.driverFeePerDay)})
-                    </span>
-                    <span>{formatIDR(driverFee)}</span>
+                    <span>Biaya antar ke lokasi</span>
+                    <span>{formatIDR(deliveryFee)}</span>
                   </div>
                 )}
-                {includeInsurance && (
+                {includeProtection && (
                   <div className="flex justify-between text-slate-600">
-                    <span>Asuransi perjalanan ({days} hari)</span>
-                    <span>{formatIDR(insuranceFee)}</span>
+                    <span>Proteksi kerusakan alat ({days} hari)</span>
+                    <span>{formatIDR(protectionFee)}</span>
                   </div>
                 )}
                 <div className="flex justify-between font-display font-bold text-base text-slate-900 pt-2 border-t border-slate-200">
                   <span>Total Pembayaran</span>
                   <span>{formatIDR(totalAmount)}</span>
                 </div>
+                {vehicle.deposit && vehicle.deposit > 0 && (
+                  <p className="text-[11px] text-slate-500 pt-1">
+                    Deposit jaminan {formatIDR(vehicle.deposit)} dibayarkan terpisah saat serah terima dan dikembalikan penuh setelah barang kembali dengan baik.
+                  </p>
+                )}
               </div>
 
               {errorMsg && (
@@ -810,4 +800,3 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     </div>
   );
 };
-

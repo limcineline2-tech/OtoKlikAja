@@ -4,16 +4,13 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  MapPin,
   Search,
   SlidersHorizontal,
-  Users,
 } from 'lucide-react';
 import {
-  CAR_CATEGORIES,
-  isMotorcycleCategory,
-  MOTORCYCLE_CATEGORIES,
+  ITEM_CATEGORIES,
   Vehicle,
-  VEHICLE_CATEGORIES,
   VEHICLE_STATUS_LABELS,
   VehicleCategory,
 } from '../types';
@@ -21,13 +18,13 @@ import { HERO_IMAGE_URL } from '../data/fleetData';
 import { calcRentalDays, formatIDR } from '../utils/format';
 import { VehicleImage } from './VehicleImage';
 
-const VehiclePhotoCarousel: React.FC<{
-  vehicle: Vehicle;
-}> = ({ vehicle }) => {
+const ItemPhotoCarousel: React.FC<{
+  item: Vehicle;
+}> = ({ item }) => {
   const photos = useMemo(() => {
-    const raw = [vehicle.imageUrl, ...(vehicle.imageUrls || [])].filter(Boolean);
+    const raw = [item.imageUrl, ...(item.imageUrls || [])].filter(Boolean);
     return Array.from(new Set(raw));
-  }, [vehicle.imageUrl, vehicle.imageUrls]);
+  }, [item.imageUrl, item.imageUrls]);
 
   const [index, setIndex] = useState(0);
   const safeIndex = index < photos.length ? index : 0;
@@ -36,10 +33,10 @@ const VehiclePhotoCarousel: React.FC<{
     return (
       <div className="aspect-[4/3] w-full bg-slate-100 overflow-hidden border-b border-slate-100">
         <VehicleImage
-          src={photos[0] || vehicle.imageUrl}
-          alt={`${vehicle.brand} ${vehicle.name}`}
+          src={photos[0] || item.imageUrl}
+          alt={`${item.brand} ${item.name}`}
           className="w-full h-full object-cover"
-          fallbackLabel={vehicle.name}
+          fallbackLabel={item.name}
         />
       </div>
     );
@@ -49,9 +46,9 @@ const VehiclePhotoCarousel: React.FC<{
     <div className="relative aspect-[4/3] w-full bg-slate-100 overflow-hidden border-b border-slate-100 group">
       <VehicleImage
         src={photos[safeIndex]}
-        alt={`${vehicle.brand} ${vehicle.name} — foto ${safeIndex + 1}`}
+        alt={`${item.brand} ${item.name} — foto ${safeIndex + 1}`}
         className="w-full h-full object-cover"
-        fallbackLabel={vehicle.name}
+        fallbackLabel={item.name}
       />
 
       <button
@@ -124,10 +121,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
   withDriverDefault,
   onWithDriverChange,
   onBookVehicle,
-  isAdmin,
-  onGoToTracking,
 }) => {
-  const [vehicleTypeFilter, setVehicleTypeFilter] = useState<'ALL' | 'car' | 'motorcycle'>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<VehicleCategory | 'ALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'popular' | 'price_asc' | 'price_desc'>('popular');
@@ -135,38 +129,14 @@ export const FleetView: React.FC<FleetViewProps> = ({
 
   const rentalDays = calcRentalDays(startDate, endDate);
 
-  const carCount = useMemo(
-    () => vehicles.filter((v) => !isMotorcycleCategory(v.category)).length,
-    [vehicles]
-  );
-  const motoCount = useMemo(
-    () => vehicles.filter((v) => isMotorcycleCategory(v.category)).length,
-    [vehicles]
-  );
-
-  const availableCategories = useMemo(() => {
-    if (vehicleTypeFilter === 'car') return CAR_CATEGORIES;
-    if (vehicleTypeFilter === 'motorcycle') return MOTORCYCLE_CATEGORIES;
-    return VEHICLE_CATEGORIES;
-  }, [vehicleTypeFilter]);
-
-  const handleVehicleTypeChange = (nextType: 'ALL' | 'car' | 'motorcycle') => {
-    setVehicleTypeFilter(nextType);
-    setCategoryFilter('ALL');
-  };
-
-  const filteredVehicles = useMemo(() => {
+  const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return vehicles
-      .filter((v) => {
-        const isMoto = isMotorcycleCategory(v.category);
-        if (vehicleTypeFilter === 'car' && isMoto) return false;
-        if (vehicleTypeFilter === 'motorcycle' && !isMoto) return false;
-        if (categoryFilter !== 'ALL' && v.category !== categoryFilter) return false;
-        if (onlyAvailable && v.status !== 'available') return false;
+      .filter((item) => {
+        if (categoryFilter !== 'ALL' && item.category !== categoryFilter) return false;
+        if (onlyAvailable && item.status !== 'available') return false;
         if (q) {
-          const typeLabel = isMoto ? 'motor sepeda motor' : 'mobil';
-          const hay = `${typeLabel} ${v.name} ${v.brand} ${v.category} ${v.fuel} ${v.plateNumber}`.toLowerCase();
+          const hay = `${item.name} ${item.brand} ${item.category} ${item.plateNumber} ${item.ownerName || ''} ${item.locationLabel || ''} ${item.description}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -176,10 +146,10 @@ export const FleetView: React.FC<FleetViewProps> = ({
         if (sortBy === 'price_desc') return b.dailyRate - a.dailyRate;
         return b.totalTrips - a.totalTrips;
       });
-  }, [vehicles, vehicleTypeFilter, categoryFilter, onlyAvailable, searchQuery, sortBy]);
+  }, [vehicles, categoryFilter, onlyAvailable, searchQuery, sortBy]);
 
   const scrollToCatalog = () => {
-    document.getElementById('katalog-armada')?.scrollIntoView({ behavior: 'smooth' });
+    document.getElementById('katalog-sewa')?.scrollIntoView({ behavior: 'smooth' });
   };
 
   return (
@@ -189,13 +159,13 @@ export const FleetView: React.FC<FleetViewProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-stretch">
           <div className="lg:col-span-5 flex flex-col justify-center space-y-5">
             <p className="text-xs sm:text-sm font-semibold text-teal-700 tracking-wide">
-              OtoKlikAja · Manado &amp; Sekitarnya
+              Marketplace Sewa Alat &amp; Barang · Manado &amp; Sekitarnya
             </p>
             <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.75rem] font-bold text-slate-900 leading-[1.12] tracking-tight text-balance">
-              Sewa mobil &amp; motor instan, siap jalan dalam hitungan menit.
+              Sewa alat &amp; barang berkualitas, siap antar atau ambil langsung.
             </h1>
             <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-lg">
-              Pilih armada mobil atau motor terawat sesuai kebutuhan perjalanan Anda. Bayar instan via QRIS atau Virtual Account dan terima konfirmasi WhatsApp otomatis dari tim OtoKlikAja.
+              Temukan kamera, tenda camping, sound system, perkakas kerja, hingga proyektor terawat di sekitar Manado. Bayar instan via QRIS atau Virtual Account dengan konfirmasi WhatsApp langsung.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
@@ -203,18 +173,18 @@ export const FleetView: React.FC<FleetViewProps> = ({
                 onClick={scrollToCatalog}
                 className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors min-h-[44px] cursor-pointer"
               >
-                Cari Armada
+                Jelajahi Katalog
                 <ArrowRight className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  handleVehicleTypeChange('motorcycle');
+                  setCategoryFilter('Kamera & Studio');
                   scrollToCatalog();
                 }}
                 className="inline-flex items-center justify-center px-5 py-3 text-sm font-semibold text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors min-h-[44px] cursor-pointer"
               >
-                Lihat Armada Motor
+                Lihat Kategori Populer
               </button>
             </div>
             <div className="grid grid-cols-3 gap-4 pt-4 border-t border-slate-200 max-w-md">
@@ -222,7 +192,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                 <p className="font-display text-lg sm:text-xl font-bold text-slate-900 tabular-nums">
                   {vehicles.length}
                 </p>
-                <p className="text-xs text-slate-500">Unit siap jalan</p>
+                <p className="text-xs text-slate-500">Alat &amp; barang</p>
               </div>
               <div>
                 <p className="font-display text-lg sm:text-xl font-bold text-slate-900 tabular-nums">
@@ -232,9 +202,9 @@ export const FleetView: React.FC<FleetViewProps> = ({
               </div>
               <div>
                 <p className="font-display text-lg sm:text-xl font-bold text-slate-900 tabular-nums">
-                  24 jam
+                  QRIS / VA
                 </p>
-                <p className="text-xs text-slate-500">Dukungan penuh</p>
+                <p className="text-xs text-slate-500">Bayar instan</p>
               </div>
             </div>
           </div>
@@ -243,17 +213,17 @@ export const FleetView: React.FC<FleetViewProps> = ({
             <div className="relative h-56 sm:h-72 lg:h-full lg:min-h-[380px] w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
               <VehicleImage
                 src={HERO_IMAGE_URL}
-                alt="Armada SUV modern OtoKlikAja"
+                alt="Koleksi alat dan barang sewa OtoKlikAja Manado"
                 className="w-full h-full object-cover object-center"
                 fallbackLabel="OtoKlikAja"
               />
               <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-slate-950/75 via-slate-950/30 to-transparent flex items-end p-4 sm:p-5">
                 <div className="text-white">
                   <p className="text-xs text-slate-200">
-                    Unit unggulan · Asuransi dasar termasuk
+                    Siap sewa harian · Dicek sebelum serah terima
                   </p>
                   <p className="font-display text-sm sm:text-base font-semibold">
-                    Touring White SUV AWD — siap antar ke bandara &amp; pusat kota
+                    Kamera, outdoor, audio acara, perkakas &amp; elektronik di Manado
                   </p>
                 </div>
               </div>
@@ -261,13 +231,12 @@ export const FleetView: React.FC<FleetViewProps> = ({
           </div>
         </div>
 
-        {/* Full-Width Horizontal Booking Search Strip */}
+        {/* Full-Width Horizontal Rental Schedule Strip */}
         <div className="mt-6 sm:mt-8 bg-white border border-slate-200 rounded-xl p-4 sm:p-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 items-end">
-
             <label className="block">
               <span className="block text-xs font-medium text-slate-600 mb-1.5">
-                Tanggal ambil
+                Tanggal mulai
               </span>
               <input
                 type="date"
@@ -279,7 +248,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
 
             <label className="block">
               <span className="block text-xs font-medium text-slate-600 mb-1.5">
-                Tanggal kembali
+                Tanggal selesai
               </span>
               <input
                 type="date"
@@ -292,7 +261,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
 
             <div>
               <span className="block text-xs font-medium text-slate-600 mb-1.5">
-                Layanan pengemudi (mobil)
+                Serah terima
               </span>
               <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg min-h-[44px]">
                 <button
@@ -304,7 +273,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Dengan Supir
+                  Antar
                 </button>
                 <button
                   type="button"
@@ -315,7 +284,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Lepas Kunci
+                  Ambil Sendiri
                 </button>
               </div>
             </div>
@@ -326,24 +295,24 @@ export const FleetView: React.FC<FleetViewProps> = ({
               className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
             >
               <Calendar className="w-4 h-4" />
-              Lihat Tarif ({rentalDays} hr)
+              Lihat Harga ({rentalDays} hr)
             </button>
           </div>
         </div>
       </section>
 
-      {/* Fleet Search & Catalog Grid */}
+      {/* Catalog Search & Grid */}
       <section
-        id="katalog-armada"
+        id="katalog-sewa"
         className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6"
       >
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-200 pb-4">
           <div>
             <h2 className="font-display text-2xl font-bold text-slate-900">
-              Pencarian Armada
+              Katalog Sewa Alat &amp; Barang
             </h2>
             <p className="text-sm text-slate-600 mt-1 tabular-nums">
-              Menampilkan {filteredVehicles.length} dari {vehicles.length} unit · estimasi untuk {rentalDays} hari sewa
+              Menampilkan {filteredItems.length} dari {vehicles.length} item · estimasi untuk {rentalDays} hari sewa
             </p>
           </div>
 
@@ -354,8 +323,8 @@ export const FleetView: React.FC<FleetViewProps> = ({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari model, merek, tipe..."
-                className="w-full sm:w-56 min-h-[40px] pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+                placeholder="Cari kamera, tenda, bor, speaker..."
+                className="w-full sm:w-64 min-h-[40px] pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
               />
             </div>
 
@@ -366,7 +335,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                 onChange={(e) =>
                   setSortBy(e.target.value as 'popular' | 'price_asc' | 'price_desc')
                 }
-                aria-label="Urutkan armada"
+                aria-label="Urutkan katalog"
                 className="flex-1 sm:flex-none min-h-[40px] px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
               >
                 <option value="popular">Paling Populer</option>
@@ -377,33 +346,32 @@ export const FleetView: React.FC<FleetViewProps> = ({
           </div>
         </div>
 
-        {/* Vehicle Type Segmented Switch + Available Toggle */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div
-            className="inline-grid grid-cols-3 gap-1 p-1 bg-slate-100 border border-slate-200 rounded-lg w-full sm:w-auto"
-            role="tablist"
-            aria-label="Jenis kendaraan"
-          >
-            {(
-              [
-                { id: 'ALL', label: `Semua (${vehicles.length})` },
-                { id: 'car', label: `Mobil (${carCount})` },
-                { id: 'motorcycle', label: `Motor (${motoCount})` },
-              ] as const
-            ).map((item) => (
+        {/* Category Filter Tabs + Available Toggle */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
+            <button
+              type="button"
+              onClick={() => setCategoryFilter('ALL')}
+              className={`min-h-[38px] px-3.5 text-xs sm:text-sm font-medium rounded-lg whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                categoryFilter === 'ALL'
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              Semua
+            </button>
+            {ITEM_CATEGORIES.map((cat) => (
               <button
-                key={item.id}
+                key={cat}
                 type="button"
-                role="tab"
-                aria-selected={vehicleTypeFilter === item.id}
-                onClick={() => handleVehicleTypeChange(item.id)}
-                className={`min-h-[38px] px-3.5 text-xs sm:text-sm font-semibold rounded-md whitespace-nowrap transition-colors cursor-pointer tabular-nums ${
-                  vehicleTypeFilter === item.id
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                onClick={() => setCategoryFilter(cat)}
+                className={`min-h-[38px] px-3.5 text-xs sm:text-sm font-medium rounded-lg whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  categoryFilter === cat
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                {item.label}
+                {cat}
               </button>
             ))}
           </div>
@@ -419,36 +387,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
           </label>
         </div>
 
-        {/* Category Filter Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
-          <button
-            type="button"
-            onClick={() => setCategoryFilter('ALL')}
-            className={`min-h-[38px] px-3.5 text-xs sm:text-sm font-medium rounded-lg whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-              categoryFilter === 'ALL'
-                ? 'bg-slate-900 text-white'
-                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            Semua Tipe
-          </button>
-          {availableCategories.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategoryFilter(cat)}
-              className={`min-h-[38px] px-3.5 text-xs sm:text-sm font-medium rounded-lg whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                categoryFilter === cat
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
-
-        {/* Fleet Grid */}
+        {/* Product Grid */}
         {loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {[1, 2, 3].map((n) => (
@@ -465,18 +404,17 @@ export const FleetView: React.FC<FleetViewProps> = ({
               </div>
             ))}
           </div>
-        ) : filteredVehicles.length === 0 ? (
+        ) : filteredItems.length === 0 ? (
           <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
             <p className="font-display text-base font-semibold text-slate-900 mb-1">
-              Tidak ada armada yang cocok
+              Tidak ada alat atau barang yang cocok
             </p>
             <p className="text-sm text-slate-600 mb-4">
-              Coba ubah kategori kendaraan atau kata kunci pencarian Anda.
+              Coba pilih kategori lain atau ubah kata kunci pencarian Anda.
             </p>
             <button
               type="button"
               onClick={() => {
-                setVehicleTypeFilter('ALL');
                 setCategoryFilter('ALL');
                 setSearchQuery('');
                 setOnlyAvailable(false);
@@ -488,27 +426,24 @@ export const FleetView: React.FC<FleetViewProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredVehicles.map((vehicle) => {
-              const statusMeta = VEHICLE_STATUS_LABELS[vehicle.status];
-              const isMoto = isMotorcycleCategory(vehicle.category);
-              const effectiveWithDriver = isMoto ? false : withDriverDefault;
+            {filteredItems.map((item) => {
+              const statusMeta = VEHICLE_STATUS_LABELS[item.status];
               const estTotal =
-                (vehicle.dailyRate +
-                  (effectiveWithDriver ? vehicle.driverFeePerDay : 0)) *
-                rentalDays;
-              const isAvailable = vehicle.status === 'available';
+                item.dailyRate * rentalDays +
+                (withDriverDefault ? item.driverFeePerDay : 0);
+              const isAvailable = item.status === 'available';
 
               return (
                 <article
-                  key={vehicle.id}
+                  key={item.id}
                   className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-sm"
                 >
-                  <VehiclePhotoCarousel vehicle={vehicle} />
+                  <ItemPhotoCarousel item={item} />
 
                   <div className="p-4 sm:p-5 flex flex-col flex-1">
                     <div className="flex items-center justify-between gap-2 text-xs text-slate-500 mb-1">
-                      <span className="truncate">
-                        {isMoto ? 'Motor' : 'Mobil'} · {vehicle.category} · {vehicle.year}
+                      <span className="truncate tabular-nums">
+                        {item.category} · {item.condition || 'Sangat Baik'} · Stok {item.stock ?? 1}
                       </span>
                       <span className={`font-semibold shrink-0 ${statusMeta.className}`}>
                         {statusMeta.label}
@@ -516,51 +451,48 @@ export const FleetView: React.FC<FleetViewProps> = ({
                     </div>
 
                     <h3 className="font-display text-base sm:text-lg font-semibold text-slate-900 leading-snug">
-                      {vehicle.name}
+                      {item.name}
                     </h3>
 
-                    <p className="text-xs text-slate-600 mt-1.5 flex items-center gap-3 flex-wrap">
-                      <span className="inline-flex items-center gap-1">
-                        <Users className="w-3.5 h-3.5 text-slate-400" />
-                        {vehicle.seats} {isMoto ? 'orang' : 'kursi'}
+                    <p className="text-xs text-slate-600 mt-1.5 flex items-center gap-1.5 truncate">
+                      <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span className="truncate">
+                        {item.ownerName || 'Mitra OtoKlikAja'} · {item.locationLabel || 'Manado'}
                       </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{vehicle.transmission}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{vehicle.fuel}</span>
                     </p>
 
                     <p className="text-xs text-slate-500 mt-2.5 line-clamp-2 flex-1">
-                      {vehicle.description}
+                      {item.description}
                     </p>
 
                     <div className="mt-4 pt-4 border-t border-slate-100 flex items-end justify-between gap-3">
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-[11px] text-slate-500 tabular-nums">
-                          {isMoto
-                            ? `Lepas kunci · 2 helm · ${rentalDays} hari`
-                            : `${effectiveWithDriver ? 'Dengan supir' : 'Lepas kunci'} · ${rentalDays} hari`}
+                          {withDriverDefault ? 'Antar ke lokasi' : 'Ambil sendiri'} · {rentalDays} hari
                         </p>
                         <p className="font-display text-lg font-bold text-slate-900 tabular-nums leading-tight">
-                          {formatIDR(vehicle.dailyRate)}
+                          {formatIDR(item.dailyRate)}
                           <span className="text-xs font-normal text-slate-500"> /hari</span>
                         </p>
-                        <p className="text-[11px] text-slate-500 tabular-nums">
+                        <p className="text-[11px] text-slate-500 tabular-nums truncate">
                           Est. total {formatIDR(estTotal)}
+                          {item.deposit && item.deposit > 0
+                            ? ` · Deposit ${formatIDR(item.deposit)}`
+                            : ''}
                         </p>
                       </div>
 
                       <button
                         type="button"
                         disabled={!isAvailable}
-                        onClick={() => onBookVehicle(vehicle)}
+                        onClick={() => onBookVehicle(item)}
                         className={`min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                           isAvailable
                             ? 'bg-teal-700 text-white hover:bg-teal-800'
                             : 'bg-slate-100 text-slate-400 cursor-not-allowed'
                         }`}
                       >
-                        {isAvailable ? 'Pesan' : 'Tidak Tersedia'}
+                        {isAvailable ? 'Sewa' : 'Tidak Tersedia'}
                       </button>
                     </div>
                   </div>
@@ -571,31 +503,31 @@ export const FleetView: React.FC<FleetViewProps> = ({
         )}
       </section>
 
-      {/* Clean Operational Summary Strip */}
+      {/* Clean 3-Step Operational Strip */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 border-t border-slate-200 pt-8 text-sm">
           <div>
             <h3 className="font-display font-semibold text-slate-900 mb-1">
-              01. Pembayaran Instan Aman
+              01. Pilih Alat &amp; Jadwal
             </h3>
             <p className="text-slate-600 leading-relaxed">
-              Transaksi otomatis terverifikasi melalui QRIS, Virtual Account bank nasional, E-Wallet, serta kartu kredit dan debit.
+              Telusuri kebutuhan fotografi, camping, acara, hingga perkakas proyek lengkap dengan lokasi titik pengambilan di Manado.
             </p>
           </div>
           <div>
             <h3 className="font-display font-semibold text-slate-900 mb-1">
-              02. Konfirmasi WhatsApp Langsung
+              02. Pembayaran Instan &amp; Transparan
             </h3>
             <p className="text-slate-600 leading-relaxed">
-              Rincian pemesanan, bukti lunas, dan informasi pengemudi disiapkan otomatis untuk dikirim ke WhatsApp Anda.
+              Selesaikan sewa lewat QRIS, Virtual Account, atau E-Wallet dengan rincian harga harian, biaya antar, dan deposit yang jelas.
             </p>
           </div>
           <div>
             <h3 className="font-display font-semibold text-slate-900 mb-1">
-              03. Armada Terawat &amp; Siap Jalan
+              03. Antar ke Lokasi atau Ambil Sendiri
             </h3>
             <p className="text-slate-600 leading-relaxed">
-              Setiap kendaraan dicek rutin sebelum penjemputan, lengkap dengan perlindungan asuransi dasar dan layanan pelanggan 24 jam.
+              Konfirmasi pesanan otomatis tersambung ke WhatsApp Admin sehingga serah terima alat lebih cepat dan terpantau.
             </p>
           </div>
         </div>

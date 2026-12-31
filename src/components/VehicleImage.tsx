@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Car } from 'lucide-react';
+import { Package } from 'lucide-react';
 
 interface VehicleImageProps {
   src: string;
@@ -27,7 +27,7 @@ export const VehicleImage: React.FC<VehicleImageProps> = ({
         role="img"
         aria-label={alt}
       >
-        <Car className="w-10 h-10 mb-1.5 stroke-[1.5]" />
+        <Package className="w-10 h-10 mb-1.5 stroke-[1.5]" />
         {fallbackLabel && (
           <span className="text-xs font-medium text-slate-500 px-3 text-center truncate max-w-full">
             {fallbackLabel}

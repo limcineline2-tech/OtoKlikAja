@@ -1,9 +1,8 @@
 import React from 'react';
 import {
-  CarFront,
   ClipboardList,
+  Home,
   LogOut,
-  MapPin,
   ShieldCheck,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
@@ -24,7 +23,7 @@ const NAV_ITEMS: {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: 'fleet', label: 'Armada', icon: CarFront },
+  { id: 'fleet', label: 'Beranda', icon: Home },
   { id: 'orders', label: 'Pesanan', icon: ClipboardList },
   { id: 'admin', label: 'Admin', icon: ShieldCheck },
 ];

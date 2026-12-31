@@ -1,6 +1,13 @@
 import { Timestamp } from 'firebase/firestore';
 
 export type VehicleCategory =
+  | 'Kamera & Studio'
+  | 'Outdoor & Camping'
+  | 'Audio & Event'
+  | 'Perkakas & Proyek'
+  | 'Elektronik & Kantor'
+  | 'Olahraga & Hobi'
+  | 'Perlengkapan Rumah'
   | 'MPV'
   | 'SUV'
   | 'Sedan EV'
@@ -10,6 +17,7 @@ export type VehicleCategory =
   | 'Maxi Skuter'
   | 'Motor Listrik'
   | 'Sport';
+export type ItemCondition = 'Baru' | 'Sangat Baik' | 'Baik';
 export type CityOption = 'Jakarta' | 'Bandung' | 'Bali' | 'Surabaya';
 export type TransmissionType = 'Otomatis' | 'Manual';
 export type FuelType = 'Bensin' | 'Hybrid' | 'Listrik' | 'Diesel';
@@ -50,6 +58,10 @@ export interface Vehicle {
   locationLabel?: string;
   locationLat?: number;
   locationLng?: number;
+  condition?: ItemCondition;
+  stock?: number;
+  deposit?: number;
+  ownerName?: string;
   features: string[];
   rating: number;
   totalTrips: number;
@@ -148,6 +160,18 @@ export interface Expense {
   createdAt?: Timestamp | string;
 }
 
+export const ITEM_CATEGORIES: VehicleCategory[] = [
+  'Kamera & Studio',
+  'Outdoor & Camping',
+  'Audio & Event',
+  'Perkakas & Proyek',
+  'Elektronik & Kantor',
+  'Olahraga & Hobi',
+  'Perlengkapan Rumah',
+];
+
+export const ITEM_CONDITIONS: ItemCondition[] = ['Baru', 'Sangat Baik', 'Baik'];
+
 export const CAR_CATEGORIES: VehicleCategory[] = [
   'MPV',
   'SUV',
@@ -164,6 +188,7 @@ export const MOTORCYCLE_CATEGORIES: VehicleCategory[] = [
 ];
 
 export const VEHICLE_CATEGORIES: VehicleCategory[] = [
+  ...ITEM_CATEGORIES,
   ...CAR_CATEGORIES,
   ...MOTORCYCLE_CATEGORIES,
 ];
@@ -185,21 +210,21 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, { label: string; desc:
 
 export const STATUS_LABELS: Record<BookingStatus, { label: string; className: string }> = {
   confirmed: { label: 'Dikonfirmasi', className: 'text-teal-800' },
-  en_route: { label: 'Supir Menuju', className: 'text-amber-800' },
-  active: { label: 'Berlangsung', className: 'text-sky-800' },
+  en_route: { label: 'Sedang Diantar', className: 'text-amber-800' },
+  active: { label: 'Sedang Disewa', className: 'text-sky-800' },
   completed: { label: 'Selesai', className: 'text-slate-700' },
   cancelled: { label: 'Dibatalkan', className: 'text-red-700' },
 };
 
 export const VEHICLE_STATUS_LABELS: Record<VehicleStatus, { label: string; className: string }> = {
   available: { label: 'Tersedia', className: 'text-teal-700' },
-  rented: { label: 'Disewa', className: 'text-amber-700' },
-  maintenance: { label: 'Servis', className: 'text-red-700' },
+  rented: { label: 'Sedang Disewa', className: 'text-amber-700' },
+  maintenance: { label: 'Perawatan', className: 'text-red-700' },
 };
 
 export const DRIVER_STATUS_LABELS: Record<DriverTrackStatus, string> = {
-  menuju_lokasi: 'Menuju titik jemput',
-  tiba: 'Tiba di lokasi jemput',
-  dalam_perjalanan: 'Dalam perjalanan',
-  selesai: 'Perjalanan selesai',
+  menuju_lokasi: 'Kurir menuju lokasi',
+  tiba: 'Tiba di lokasi antar',
+  dalam_perjalanan: 'Dalam pengantaran',
+  selesai: 'Pengantaran selesai',
 };

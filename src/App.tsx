@@ -353,7 +353,7 @@ function MainApp() {
         <a
           href={buildWhatsappUrl(
             ADMIN_WHATSAPP_NUMBER,
-            'Halo Admin OtoKlikAja, saya ingin bertanya tentang penyewaan kendaraan.'
+            'Halo Admin OtoKlikAja, saya ingin bertanya tentang penyewaan alat atau barang.'
           )}
           target="_blank"
           rel="noopener noreferrer"

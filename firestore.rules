@@ -56,7 +56,7 @@ service cloud.firestore {
       return data.id is string && isValidId(data.id)
         && isNonEmptyString(data.name, 2, 80)
         && isNonEmptyString(data.brand, 2, 40)
-        && data.category in ['MPV', 'SUV', 'Sedan EV', 'Hatchback', 'Eksekutif', 'Matic', 'Maxi Skuter', 'Motor Listrik', 'Sport']
+        && data.category in ['Kamera & Studio', 'Outdoor & Camping', 'Audio & Event', 'Perkakas & Proyek', 'Elektronik & Kantor', 'Olahraga & Hobi', 'Perlengkapan Rumah', 'MPV', 'SUV', 'Sedan EV', 'Hatchback', 'Eksekutif', 'Matic', 'Maxi Skuter', 'Motor Listrik', 'Sport']
         && data.city in ['Jakarta', 'Bandung', 'Bali', 'Surabaya']
         && data.transmission in ['Otomatis', 'Manual']
         && data.seats is int && data.seats >= 1 && data.seats <= 16
@@ -80,6 +80,10 @@ service cloud.firestore {
         && (!('locationLabel' in data) || isOptionalString(data.locationLabel, 200))
         && (!('locationLat' in data) || (data.locationLat is number && data.locationLat >= -90 && data.locationLat <= 90))
         && (!('locationLng' in data) || (data.locationLng is number && data.locationLng >= -180 && data.locationLng <= 180))
+        && (!('condition' in data) || data.condition in ['Baru', 'Sangat Baik', 'Baik'])
+        && (!('stock' in data) || (data.stock is int && data.stock >= 0 && data.stock <= 999))
+        && (!('deposit' in data) || (data.deposit is number && data.deposit >= 0 && data.deposit <= 100000000))
+        && (!('ownerName' in data) || isOptionalString(data.ownerName, 80))
         && data.features is list && data.features.size() <= 10
         && (data.features.size() == 0 || (data.features[0] is string && data.features[0].size() <= 60))
         && data.rating is number && data.rating >= 0 && data.rating <= 5
@@ -205,6 +209,7 @@ service cloud.firestore {
           'seats', 'luggage', 'fuel', 'year', 'plateNumber', 'dailyRate',
           'driverFeePerDay', 'status', 'imageUrl', 'imageUrls', 'description',
           'locationLabel', 'locationLat', 'locationLng',
+          'condition', 'stock', 'deposit', 'ownerName',
           'features', 'rating', 'totalTrips', 'createdAt', 'updatedAt'
         ])
         && isValidVehicle(incoming())
@@ -223,6 +228,7 @@ service cloud.firestore {
           'seats', 'luggage', 'fuel', 'year', 'plateNumber', 'dailyRate',
           'driverFeePerDay', 'status', 'imageUrl', 'imageUrls', 'description',
           'locationLabel', 'locationLat', 'locationLng',
+          'condition', 'stock', 'deposit', 'ownerName',
           'features', 'rating', 'totalTrips', 'updatedAt'
         ]);
 

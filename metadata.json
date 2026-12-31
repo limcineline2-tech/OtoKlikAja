@@ -1,6 +1,6 @@
 {
   "name": "OtoKlikAja",
-  "description": "Aplikasi pemesanan rental mobil dan motor modern dengan pencarian armada, pembayaran instan, konfirmasi WhatsApp, manajemen admin, dan laporan keuangan otomatis.",
+  "description": "Marketplace penyewaan alat dan barang di Manado & sekitarnya dengan katalog multi-kategori, upload foto langsung, titik lokasi Maps, pembayaran QRIS, konfirmasi WhatsApp, dan panel admin.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
