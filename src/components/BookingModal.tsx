@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Camera,
   CheckCircle2,
   Clock,
   Copy,
@@ -8,16 +9,23 @@ import {
   Loader2,
   MessageCircle,
   QrCode,
+  ShieldCheck,
+  Upload,
   X,
 } from 'lucide-react';
 import {
+  BookedSlot,
   Booking,
+  ID_CARD_TYPES,
+  IdCardType,
   PAYMENT_METHOD_LABELS,
   PaymentMethod,
   Vehicle,
   WhatsappLog,
 } from '../types';
+import { checkDateRangeAvailability } from '../utils/availability';
 import { calcRentalDays, formatIDR, formatShortDate } from '../utils/format';
+import { compressImageFile } from '../utils/imageUpload';
 import {
   ADMIN_WHATSAPP_DISPLAY,
   ADMIN_WHATSAPP_NUMBER,
@@ -28,10 +36,15 @@ import { VehicleImage } from './VehicleImage';
 
 interface BookingModalProps {
   vehicle: Vehicle;
+  bookedSlots: BookedSlot[];
+  platformFeeRate: number;
   initialStartDate: string;
   initialEndDate: string;
+  initialQuantity?: number;
   initialWithDriver: boolean;
   defaultName: string;
+  defaultPhone?: string;
+  defaultAddress?: string;
   userSignedIn: boolean;
   isAdmin: boolean;
   onRequireSignIn: () => Promise<boolean>;
@@ -147,10 +160,15 @@ const QrisPaymentCard: React.FC<{
 
 export const BookingModal: React.FC<BookingModalProps> = ({
   vehicle,
+  bookedSlots,
+  platformFeeRate,
   initialStartDate,
   initialEndDate,
+  initialQuantity = 1,
   initialWithDriver,
   defaultName,
+  defaultPhone = '',
+  defaultAddress = '',
   userSignedIn,
   onRequireSignIn,
   onClose,
@@ -158,14 +176,24 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 }) => {
   const [step, setStep] = useState<'form' | 'payment' | 'confirmed'>('form');
   const [customerName, setCustomerName] = useState(defaultName);
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [pickupLocation, setPickupLocation] = useState('');
+  const [customerPhone, setCustomerPhone] = useState(defaultPhone);
+  const [pickupLocation, setPickupLocation] = useState(defaultAddress);
   const [dropoffLocation, setDropoffLocation] = useState('');
   const [startDate, setStartDate] = useState(initialStartDate);
   const [endDate, setEndDate] = useState(initialEndDate);
+  const totalStock = Math.max(1, vehicle.stock ?? 1);
+  const [quantity, setQuantity] = useState(
+    Math.max(1, Math.min(totalStock, initialQuantity))
+  );
   const [useDelivery, setUseDelivery] = useState(initialWithDriver);
   const [includeProtection, setIncludeProtection] = useState(true);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('QRIS');
+
+  // Private KTP / Collateral upload state
+  const [idCardType, setIdCardType] = useState<IdCardType>('KTP');
+  const [idCardImage, setIdCardImage] = useState('');
+  const [idCardSizeKB, setIdCardSizeKB] = useState<number | null>(null);
+  const [uploadingId, setUploadingId] = useState(false);
 
   const [paymentRef] = useState(
     () => `OKA-${String(Date.now()).slice(-6)}`
@@ -196,9 +224,22 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   ).padStart(2, '0')}`;
 
   const days = calcRentalDays(startDate, endDate);
-  const basePrice = vehicle.dailyRate * days;
+  const availability = useMemo(
+    () =>
+      checkDateRangeAvailability(
+        vehicle.id,
+        vehicle.stock ?? 1,
+        startDate,
+        endDate,
+        quantity,
+        bookedSlots
+      ),
+    [vehicle.id, vehicle.stock, startDate, endDate, quantity, bookedSlots]
+  );
+
+  const basePrice = vehicle.dailyRate * days * quantity;
   const deliveryFee = useDelivery ? vehicle.driverFeePerDay : 0;
-  const protectionFee = includeProtection ? PROTECTION_PER_DAY * days : 0;
+  const protectionFee = includeProtection ? PROTECTION_PER_DAY * days * quantity : 0;
   const totalAmount = basePrice + deliveryFee + protectionFee;
 
   const prePaymentWaMessage = [
@@ -207,14 +248,32 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     `Ref Pembayaran: *${paymentRef}*`,
     `Nama: ${customerName || '-'}`,
     `No. WA Pemesan: ${customerPhone || '-'}`,
-    `Alat / Barang: ${vehicle.name} (${vehicle.plateNumber})`,
+    `Alat / Barang: ${vehicle.name} (${vehicle.plateNumber}) × ${quantity} unit`,
     `Periode: ${formatShortDate(startDate)} – ${formatShortDate(endDate)} (${days} hari)`,
     `Serah Terima: ${useDelivery ? 'Antar ke Lokasi' : 'Ambil Sendiri'}`,
     `Alamat: ${pickupLocation || '-'}`,
     `Catatan Lokasi: ${dropoffLocation || '-'}`,
+    `Jaminan: ${idCardImage ? `${idCardType} (sudah diunggah)` : 'Diserahkan saat serah terima'}`,
     `Metode: ${PAYMENT_METHOD_LABELS[paymentMethod].label}`,
     `Total Bayar: *${formatIDR(totalAmount)}*`,
   ].join('\n');
+
+  const handlePickIdCard = async (file: File | null) => {
+    if (!file) return;
+    setErrorMsg('');
+    setUploadingId(true);
+    try {
+      const { dataUrl, sizeKB } = await compressImageFile(file);
+      setIdCardImage(dataUrl);
+      setIdCardSizeKB(sizeKB);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Gagal memproses foto jaminan.'
+      );
+    } finally {
+      setUploadingId(false);
+    }
+  };
 
   const handleProceedToPayment = (e: React.FormEvent) => {
     e.preventDefault();
@@ -222,6 +281,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
     if (!customerName.trim() || customerPhone.replace(/\D/g, '').length < 9) {
       setErrorMsg('Mohon lengkapi nama dan nomor WhatsApp aktif Anda.');
+      return;
+    }
+
+    if (!availability.available) {
+      setErrorMsg(
+        `Jadwal bentrok pada tanggal ${availability.conflictDates.slice(0, 3).join(', ')}. Silakan ubah tanggal atau kurangi jumlah unit.`
+      );
       return;
     }
 
@@ -258,9 +324,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         startDate,
         endDate,
         days,
+        quantity,
         withDriver: useDelivery,
         paymentMethod,
         insuranceFee: protectionFee,
+        platformFeeRate,
+        ...(idCardImage ? { idCardImage, idCardType } : {}),
       });
 
       setConfirmedResult({
@@ -619,6 +688,35 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   />
                 </label>
 
+                <label className="block">
+                  <span className="block text-xs font-medium text-slate-700 mb-1">
+                    Jumlah unit (stok {totalStock})
+                  </span>
+                  <input
+                    required
+                    type="number"
+                    min={1}
+                    max={totalStock}
+                    value={quantity}
+                    onChange={(e) =>
+                      setQuantity(Math.max(1, Math.min(totalStock, Number(e.target.value) || 1)))
+                    }
+                    className="w-full min-h-[42px] px-3 py-2 text-sm tabular-nums border border-slate-200 rounded-lg"
+                  />
+                </label>
+
+                <div className="flex items-end">
+                  {!availability.available ? (
+                    <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2.5 w-full">
+                      Bentrok tgl: {availability.conflictDates.slice(0, 3).join(', ')}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-teal-800 bg-teal-50 border border-teal-200 rounded-lg px-3 py-2.5 w-full tabular-nums">
+                      Jadwal aman · sisa min. {availability.minRemaining} unit/hari
+                    </p>
+                  )}
+                </div>
+
                 <label className="block sm:col-span-2">
                   <span className="block text-xs font-medium text-slate-700 mb-1">
                     Alamat pengantaran / lokasi ambil
@@ -649,6 +747,106 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-200 rounded-lg"
                   />
                 </label>
+              </div>
+
+              {/* KTP / Collateral Private Upload */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="font-display text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-teal-700" />
+                      Upload KTP / Kartu Jaminan (Privat)
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Tersimpan terisolasi &amp; hanya dapat dibuka oleh pemilik barang/admin untuk verifikasi serah terima.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-center">
+                  <select
+                    value={idCardType}
+                    onChange={(e) => setIdCardType(e.target.value as IdCardType)}
+                    aria-label="Jenis kartu jaminan"
+                    className="min-h-[40px] px-3 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-lg"
+                  >
+                    {ID_CARD_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+
+                  <label
+                    className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-teal-700 text-teal-800 bg-white hover:bg-teal-50 cursor-pointer transition-colors ${
+                      uploadingId ? 'opacity-60 pointer-events-none' : ''
+                    }`}
+                  >
+                    <Camera className="w-3.5 h-3.5 shrink-0" />
+                    <span>Ambil Foto</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        e.target.value = '';
+                        void handlePickIdCard(file);
+                      }}
+                    />
+                  </label>
+
+                  <label
+                    className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer transition-colors ${
+                      uploadingId ? 'opacity-60 pointer-events-none' : ''
+                    }`}
+                  >
+                    <Upload className="w-3.5 h-3.5 shrink-0" />
+                    <span>Pilih Galeri</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        e.target.value = '';
+                        void handlePickIdCard(file);
+                      }}
+                    />
+                  </label>
+                </div>
+
+                {uploadingId && (
+                  <p className="text-xs text-teal-700 font-medium">Mengompres foto jaminan...</p>
+                )}
+
+                {idCardImage && (
+                  <div className="flex items-center gap-3 bg-white border border-slate-200 rounded-lg p-2.5">
+                    <img
+                      src={idCardImage}
+                      alt={`Pratinjau ${idCardType}`}
+                      className="w-20 h-14 rounded object-cover border border-slate-100 shrink-0"
+                    />
+                    <div className="min-w-0 flex-1 text-xs">
+                      <p className="font-semibold text-slate-900">{idCardType} siap dilampirkan</p>
+                      <p className="text-slate-500 tabular-nums">
+                        {idCardSizeKB ? `${idCardSizeKB} KB · terkompres aman` : 'Gambar siap'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIdCardImage('');
+                        setIdCardSizeKB(null);
+                      }}
+                      className="p-1.5 text-slate-400 hover:text-red-700 rounded cursor-pointer"
+                      aria-label="Hapus foto jaminan"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Service Options */}
@@ -715,7 +913,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2 text-sm tabular-nums">
                 <div className="flex justify-between text-slate-600">
                   <span>
-                    Sewa alat ({days} hari × {formatIDR(vehicle.dailyRate)})
+                    Sewa alat ({quantity} unit × {days} hari × {formatIDR(vehicle.dailyRate)})
                   </span>
                   <span>{formatIDR(basePrice)}</span>
                 </div>
@@ -727,7 +925,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 )}
                 {includeProtection && (
                   <div className="flex justify-between text-slate-600">
-                    <span>Proteksi kerusakan alat ({days} hari)</span>
+                    <span>Proteksi kerusakan alat ({quantity} unit × {days} hari)</span>
                     <span>{formatIDR(protectionFee)}</span>
                   </div>
                 )}

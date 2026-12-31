@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -12,11 +12,15 @@ import {
   Camera,
   Database,
   Download,
+  ExternalLink,
   ImagePlus,
+  Loader2,
   MapPin,
   MessageCircle,
   Pencil,
+  Percent,
   Plus,
+  ShieldCheck,
   Trash2,
   Upload,
   X,
@@ -28,9 +32,11 @@ import {
   BookingStatus,
   Expense,
   ExpenseCategory,
+  IdCardType,
   ITEM_CATEGORIES,
   ITEM_CONDITIONS,
   ItemCondition,
+  PartnerStore,
   PAYMENT_METHOD_LABELS,
   PaymentMethod,
   STATUS_LABELS,
@@ -56,8 +62,11 @@ import { buildWhatsappUrl, WHATSAPP_TYPE_LABELS } from '../utils/whatsapp';
 import { compressImageFile, MAX_IMAGE_DATA_LENGTH } from '../utils/imageUpload';
 import {
   addExpense,
+  adminSetPartnerStatus,
   adminUpdateBookingAndNotify,
+  adminUpdatePlatformFeeRate,
   deleteExpense,
+  fetchBookingKtp,
   removeVehicle,
   seedInitialFleetAndExpenses,
   setVehicleStatus,
@@ -74,9 +83,13 @@ interface AdminViewProps {
   bookings: Booking[];
   whatsappLogs: WhatsappLog[];
   expenses: Expense[];
+  partners: PartnerStore[];
+  platformFeeRate: number;
   onSignIn: () => void;
   onRefreshVehicles: () => Promise<void>;
   onRefreshExpenses: () => Promise<void>;
+  onRefreshPartners: () => Promise<void>;
+  onPlatformFeeUpdated: (rate: number) => void;
   onTrackBooking: (booking: Booking) => void;
   onOpenTracking: () => void;
 }
@@ -117,16 +130,34 @@ export const AdminView: React.FC<AdminViewProps> = ({
   bookings,
   whatsappLogs,
   expenses,
+  partners,
+  platformFeeRate,
   onSignIn,
   onRefreshVehicles,
   onRefreshExpenses,
+  onRefreshPartners,
+  onPlatformFeeUpdated,
   onTrackBooking,
   onOpenTracking,
 }) => {
-  const [tab, setTab] = useState<'items' | 'bookings' | 'whatsapp' | 'finance'>('items');
+  const [tab, setTab] = useState<'items' | 'bookings' | 'partners' | 'whatsapp' | 'finance'>('items');
   const [itemCategoryFilter, setItemCategoryFilter] = useState<string>('ALL');
   const [seedBusy, setSeedBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const [feeInput, setFeeInput] = useState(String(platformFeeRate));
+  const [savingFee, setSavingFee] = useState(false);
+
+  useEffect(() => {
+    setFeeInput(String(platformFeeRate));
+  }, [platformFeeRate]);
+  const [ktpModal, setKtpModal] = useState<{
+    bookingCode: string;
+    customerName: string;
+    loading: boolean;
+    image?: string;
+    type?: IdCardType;
+    error?: string;
+  } | null>(null);
 
   // Add item modal state
   const [showItemModal, setShowItemModal] = useState(false);
@@ -200,6 +231,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       (b) => b.paymentStatus === 'paid' && b.status !== 'cancelled'
     );
     const grossRevenue = paidBookings.reduce((sum, b) => sum + b.totalAmount, 0);
+    const totalCommission = paidBookings.reduce((sum, b) => sum + (b.platformFee ?? 0), 0);
     const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
     const netProfit = grossRevenue - totalExpenses;
     const rentedCount = vehicles.filter((v) => v.status === 'rented').length;
@@ -221,12 +253,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
     const chartData = [
       { label: 'Pendapatan', nilai: Math.round(grossRevenue / 1000) },
+      { label: 'Komisi', nilai: Math.round(totalCommission / 1000) },
       { label: 'Pengeluaran', nilai: Math.round(totalExpenses / 1000) },
       { label: 'Laba Bersih', nilai: Math.round(Math.max(0, netProfit) / 1000) },
     ];
 
     return {
       grossRevenue,
+      totalCommission,
       totalExpenses,
       netProfit,
       occupancyPct,
@@ -457,8 +491,69 @@ export const AdminView: React.FC<AdminViewProps> = ({
     return 'Tanpa Nama';
   };
 
+  const handleViewKtp = async (b: Booking) => {
+    setKtpModal({
+      bookingCode: b.bookingCode,
+      customerName: getBookingCustomerName(b),
+      loading: true,
+    });
+    try {
+      const res = await fetchBookingKtp(b.id);
+      if (!res) {
+        setKtpModal({
+          bookingCode: b.bookingCode,
+          customerName: getBookingCustomerName(b),
+          loading: false,
+          error: 'Penyewa tidak melampirkan foto jaminan pada pesanan ini.',
+        });
+      } else {
+        setKtpModal({
+          bookingCode: b.bookingCode,
+          customerName: getBookingCustomerName(b),
+          loading: false,
+          image: res.idCardImage,
+          type: res.idCardType,
+        });
+      }
+    } catch {
+      setKtpModal({
+        bookingCode: b.bookingCode,
+        customerName: getBookingCustomerName(b),
+        loading: false,
+        error: 'Gagal memuat dokumen jaminan.',
+      });
+    }
+  };
+
+  const handleSaveFeeRate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = Number(feeInput);
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 50) {
+      setFeedback('Persentase komisi harus antara 0% sampai 50%.');
+      return;
+    }
+    setSavingFee(true);
+    try {
+      await adminUpdatePlatformFeeRate(parsed);
+      onPlatformFeeUpdated(Number(parsed.toFixed(1)));
+      setFeedback(`Komisi platform diperbarui menjadi ${parsed.toFixed(1)}% untuk transaksi berikutnya.`);
+    } finally {
+      setSavingFee(false);
+    }
+  };
+
   const handleExportCSV = () => {
-    const headers = ['Tipe', 'Tanggal', 'Referensi/Judul', 'Pemesan', 'Barang/Alat', 'Metode/Status', 'Nominal (IDR)'];
+    const headers = [
+      'Tipe',
+      'Tanggal',
+      'Referensi/Judul',
+      'Pemesan',
+      'Barang/Alat',
+      'Metode/Status',
+      'Nominal (IDR)',
+      'Komisi Platform (IDR)',
+      'Hak Mitra (IDR)',
+    ];
     const incomeRows = bookings
       .filter((b) => b.status !== 'cancelled')
       .map((b) => [
@@ -469,6 +564,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
         b.vehicleName,
         PAYMENT_METHOD_LABELS[b.paymentMethod]?.label || b.paymentMethod,
         b.totalAmount,
+        b.platformFee ?? 0,
+        b.partnerPayout ?? Math.max(0, b.basePrice + b.driverFee - (b.platformFee ?? 0)),
       ]);
     const expenseRows = expenses.map((e) => [
       'Pengeluaran',
@@ -478,6 +575,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
       e.category,
       e.vehicleName,
       -e.amount,
+      0,
+      0,
     ]);
     downloadCSV('Laporan-Keuangan-OtoKlikAja.csv', headers, [...incomeRows, ...expenseRows]);
   };
@@ -542,6 +641,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
           [
             { id: 'items', label: `Barang & Alat (${vehicles.length})` },
             { id: 'bookings', label: `Pesanan (${bookings.length})` },
+            { id: 'partners', label: `Mitra (${partners.length})` },
             { id: 'whatsapp', label: `WhatsApp (${whatsappLogs.length})` },
             { id: 'finance', label: 'Laporan Keuangan' },
           ] as const
@@ -780,7 +880,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         <p className="text-sm font-bold tabular-nums text-slate-900">
                           {formatIDR(b.totalAmount)}
                         </p>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
                           <select
                             value={b.status}
                             onChange={async (e) => {
@@ -802,6 +902,16 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             <option value="completed">Selesai</option>
                             <option value="cancelled">Dibatalkan</option>
                           </select>
+                          {b.hasIdCard && (
+                            <button
+                              type="button"
+                              onClick={() => void handleViewKtp(b)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-md hover:bg-amber-100 cursor-pointer"
+                            >
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                              KTP
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => onTrackBooking(b)}
@@ -871,7 +981,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             </p>
                           </td>
                           <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900 whitespace-nowrap">
-                            {formatIDR(b.totalAmount)}
+                            <p>{formatIDR(b.totalAmount)}</p>
+                            {typeof b.platformFee === 'number' && (
+                              <p className="text-[11px] font-normal text-teal-700">
+                                Komisi {formatIDR(b.platformFee)}
+                              </p>
+                            )}
                           </td>
                           <td className="px-4 py-3">
                             <select
@@ -896,15 +1011,27 @@ export const AdminView: React.FC<AdminViewProps> = ({
                               <option value="cancelled">Dibatalkan</option>
                             </select>
                           </td>
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => onTrackBooking(b)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100 cursor-pointer"
-                            >
-                              <MapPin className="w-3.5 h-3.5" />
-                              GPS
-                            </button>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              {b.hasIdCard && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleViewKtp(b)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-md hover:bg-amber-100 cursor-pointer"
+                                >
+                                  <ShieldCheck className="w-3.5 h-3.5" />
+                                  KTP
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => onTrackBooking(b)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100 cursor-pointer"
+                              >
+                                <MapPin className="w-3.5 h-3.5" />
+                                GPS
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -913,6 +1040,87 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 </table>
               </div>
             </>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2B: Partners Directory */}
+      {tab === 'partners' && (
+        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          {partners.length === 0 ? (
+            <div className="p-10 text-center text-sm text-slate-600">
+              Belum ada toko Mitra yang terdaftar.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {partners.map((p) => {
+                const itemCount = vehicles.filter((v) => v.ownerId === p.uid).length;
+                return (
+                  <div
+                    key={p.uid}
+                    className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <p className="text-base font-bold text-slate-900">
+                        {p.storeName}{' '}
+                        <span
+                          className={`text-xs font-semibold ml-1 ${
+                            p.status === 'active' ? 'text-teal-700' : 'text-red-700'
+                          }`}
+                        >
+                          · {p.status === 'active' ? 'Aktif' : 'Ditangguhkan'}
+                        </span>
+                      </p>
+                      <p className="text-xs text-slate-600 line-clamp-2 max-w-xl">
+                        {p.description}
+                      </p>
+                      <p className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+                        <span>{itemCount} barang tayang</span>
+                        <span>·</span>
+                        <span className="font-mono">{p.whatsappPhone}</span>
+                        <span>·</span>
+                        <a
+                          href={`https://www.google.com/maps?q=${p.locationLat},${p.locationLng}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-teal-700 hover:underline"
+                        >
+                          {p.locationLabel || 'Lihat Maps'}
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <a
+                        href={buildWhatsappUrl(
+                          p.whatsappPhone,
+                          `Halo ${p.storeName}, kami dari Admin OtoKlikAja Manado.`
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        WA Mitra
+                      </a>
+                      <select
+                        value={p.status}
+                        onChange={async (e) => {
+                          const next = e.target.value as 'active' | 'suspended';
+                          await adminSetPartnerStatus(p.uid, next);
+                          await onRefreshPartners();
+                          setFeedback(`Status toko ${p.storeName} diubah menjadi ${next === 'active' ? 'Aktif' : 'Ditangguhkan'}.`);
+                        }}
+                        className="min-h-[38px] px-2.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg"
+                      >
+                        <option value="active">Aktif</option>
+                        <option value="suspended">Tangguhkan</option>
+                      </select>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       )}
@@ -990,6 +1198,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
               </p>
             </div>
             <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5">
+              <p className="text-xs text-slate-500">Komisi Platform ({platformFeeRate}%)</p>
+              <p className="font-display text-xl sm:text-2xl font-bold text-teal-700 tabular-nums mt-1">
+                {formatIDR(financeStats.totalCommission)}
+              </p>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5">
               <p className="text-xs text-slate-500">Biaya Operasional</p>
               <p className="font-display text-xl sm:text-2xl font-bold text-red-700 tabular-nums mt-1">
                 {formatIDR(financeStats.totalExpenses)}
@@ -1001,13 +1215,45 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 {formatIDR(financeStats.netProfit)}
               </p>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5">
-              <p className="text-xs text-slate-500">Tingkat Penyewaan</p>
-              <p className="font-display text-xl sm:text-2xl font-bold text-slate-900 tabular-nums mt-1">
-                {financeStats.occupancyPct}%
+          </div>
+
+          {/* Platform Commission Settings */}
+          <form
+            onSubmit={handleSaveFeeRate}
+            className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div className="space-y-0.5">
+              <h3 className="font-display text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <Percent className="w-4 h-4 text-teal-700" />
+                Pengaturan Komisi Platform Otomatis
+              </h3>
+              <p className="text-xs text-slate-500">
+                Potongan otomatis dari harga sewa setiap transaksi baru (0% – 50%). Transaksi lama tetap memakai tarif saat checkout.
               </p>
             </div>
-          </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="relative">
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  step={0.5}
+                  value={feeInput}
+                  onChange={(e) => setFeeInput(e.target.value)}
+                  aria-label="Persentase komisi platform"
+                  className="w-24 min-h-[40px] px-3 pr-7 text-sm font-semibold tabular-nums border border-slate-300 rounded-lg"
+                />
+                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-500">%</span>
+              </div>
+              <button
+                type="submit"
+                disabled={savingFee}
+                className="min-h-[40px] px-4 text-xs sm:text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 cursor-pointer disabled:opacity-60"
+              >
+                {savingFee ? 'Menyimpan...' : 'Simpan'}
+              </button>
+            </div>
+          </form>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5">
@@ -1650,6 +1896,49 @@ export const AdminView: React.FC<AdminViewProps> = ({
               </button>
             </div>
           </form>
+        </div>
+      )}
+      {/* KTP Viewer Modal */}
+      {ktpModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Dokumen Jaminan Penyewa"
+        >
+          <div className="bg-white w-full max-w-md rounded-xl border border-slate-200 p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-display text-base font-bold text-slate-900">
+                  Dokumen Jaminan ({ktpModal.type || 'KTP'})
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {ktpModal.customerName} · {ktpModal.bookingCode}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setKtpModal(null)}
+                className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            {ktpModal.loading ? (
+              <div className="py-12 flex items-center justify-center gap-2 text-sm text-slate-500">
+                <Loader2 className="w-5 h-5 animate-spin text-teal-700" />
+                Memuat dokumen privat...
+              </div>
+            ) : ktpModal.error ? (
+              <p className="text-sm text-slate-600 text-center py-6">{ktpModal.error}</p>
+            ) : (
+              <img
+                src={ktpModal.image}
+                alt={`Dokumen ${ktpModal.type}`}
+                className="w-full rounded-lg border border-slate-200 object-contain max-h-80 bg-slate-50"
+              />
+            )}
+          </div>
         </div>
       )}
     </div>

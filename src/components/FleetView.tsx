@@ -4,17 +4,22 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  Heart,
   MapPin,
   Search,
   SlidersHorizontal,
+  Star,
 } from 'lucide-react';
 import {
+  BookedSlot,
   ITEM_CATEGORIES,
+  Review,
   Vehicle,
   VEHICLE_STATUS_LABELS,
   VehicleCategory,
 } from '../types';
 import { HERO_IMAGE_URL } from '../data/fleetData';
+import { checkDateRangeAvailability } from '../utils/availability';
 import { calcRentalDays, formatIDR } from '../utils/format';
 import { VehicleImage } from './VehicleImage';
 
@@ -99,6 +104,9 @@ const ItemPhotoCarousel: React.FC<{
 
 interface FleetViewProps {
   vehicles: Vehicle[];
+  bookedSlots: BookedSlot[];
+  reviews: Review[];
+  favoriteIds: Set<string>;
   loading: boolean;
   startDate: string;
   endDate: string;
@@ -107,12 +115,18 @@ interface FleetViewProps {
   withDriverDefault: boolean;
   onWithDriverChange: (val: boolean) => void;
   onBookVehicle: (vehicle: Vehicle) => void;
+  onViewDetail: (vehicle: Vehicle) => void;
+  onToggleFavorite: (vehicleId: string) => void;
+  onOpenPartnerSignup: () => void;
   isAdmin: boolean;
   onGoToTracking: () => void;
 }
 
 export const FleetView: React.FC<FleetViewProps> = ({
   vehicles,
+  bookedSlots,
+  reviews,
+  favoriteIds,
   loading,
   startDate,
   endDate,
@@ -121,6 +135,9 @@ export const FleetView: React.FC<FleetViewProps> = ({
   withDriverDefault,
   onWithDriverChange,
   onBookVehicle,
+  onViewDetail,
+  onToggleFavorite,
+  onOpenPartnerSignup,
 }) => {
   const [categoryFilter, setCategoryFilter] = useState<VehicleCategory | 'ALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -428,44 +445,117 @@ export const FleetView: React.FC<FleetViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredItems.map((item) => {
               const statusMeta = VEHICLE_STATUS_LABELS[item.status];
+              const totalStock = Math.max(0, item.stock ?? 1);
+              const dateAvail = checkDateRangeAvailability(
+                item.id,
+                totalStock,
+                startDate,
+                endDate,
+                1,
+                bookedSlots
+              );
               const estTotal =
                 item.dailyRate * rentalDays +
                 (withDriverDefault ? item.driverFeePerDay : 0);
-              const isAvailable = item.status === 'available';
+              const isAvailable = item.status === 'available' && totalStock > 0 && dateAvail.available;
+              const isFav = favoriteIds.has(item.id);
+              const itemReviewCount =
+                reviews.filter((r) => r.vehicleId === item.id).length || item.reviewCount || 0;
 
               return (
                 <article
                   key={item.id}
                   className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-sm"
                 >
-                  <ItemPhotoCarousel item={item} />
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onViewDetail(item)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onViewDetail(item);
+                      }
+                    }}
+                    className="relative cursor-pointer"
+                  >
+                    <ItemPhotoCarousel item={item} />
+                    <button
+                      type="button"
+                      aria-label={isFav ? `Hapus ${item.name} dari favorit` : `Simpan ${item.name} ke favorit`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleFavorite(item.id);
+                      }}
+                      className={`absolute top-2.5 right-2.5 w-9 h-9 rounded-full flex items-center justify-center shadow-sm transition-colors cursor-pointer ${
+                        isFav
+                          ? 'bg-rose-600 text-white'
+                          : 'bg-white/90 text-slate-700 hover:bg-white'
+                      }`}
+                    >
+                      <Heart className={`w-4 h-4 ${isFav ? 'fill-current' : ''}`} />
+                    </button>
+                  </div>
 
                   <div className="p-4 sm:p-5 flex flex-col flex-1">
                     <div className="flex items-center justify-between gap-2 text-xs text-slate-500 mb-1">
                       <span className="truncate tabular-nums">
-                        {item.category} · {item.condition || 'Sangat Baik'} · Stok {item.stock ?? 1}
+                        {item.category} · {item.condition || 'Sangat Baik'} · Stok {totalStock}
                       </span>
-                      <span className={`font-semibold shrink-0 ${statusMeta.className}`}>
-                        {statusMeta.label}
+                      <span
+                        className={`font-semibold shrink-0 ${
+                          item.status !== 'available'
+                            ? statusMeta.className
+                            : dateAvail.available
+                              ? 'text-teal-700'
+                              : 'text-amber-700'
+                        }`}
+                      >
+                        {item.status !== 'available'
+                          ? statusMeta.label
+                          : dateAvail.available
+                            ? 'Tersedia'
+                            : 'Penuh tgl ini'}
                       </span>
                     </div>
 
-                    <h3 className="font-display text-base sm:text-lg font-semibold text-slate-900 leading-snug">
-                      {item.name}
-                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => onViewDetail(item)}
+                      className="text-left cursor-pointer group"
+                    >
+                      <h3 className="font-display text-base sm:text-lg font-semibold text-slate-900 leading-snug group-hover:text-teal-700 transition-colors">
+                        {item.name}
+                      </h3>
+                    </button>
 
-                    <p className="text-xs text-slate-600 mt-1.5 flex items-center gap-1.5 truncate">
-                      <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="truncate">
-                        {item.ownerName || 'Mitra OtoKlikAja'} · {item.locationLabel || 'Manado'}
+                    <div className="flex items-center gap-2 text-xs text-slate-600 mt-1.5 min-w-0">
+                      <span className="inline-flex items-center gap-1 font-semibold text-slate-900 shrink-0 tabular-nums">
+                        <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                        {item.rating.toFixed(1)}
                       </span>
-                    </p>
+                      {itemReviewCount > 0 && (
+                        <>
+                          <span className="text-slate-300">·</span>
+                          <span className="text-slate-500 shrink-0 tabular-nums">
+                            {itemReviewCount} ulasan
+                          </span>
+                        </>
+                      )}
+                      <span className="text-slate-300">·</span>
+                      <span className="inline-flex items-center gap-1 truncate">
+                        <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span className="truncate">
+                          {item.ownerName || 'Mitra OtoKlikAja'}
+                        </span>
+                      </span>
+                    </div>
 
                     <p className="text-xs text-slate-500 mt-2.5 line-clamp-2 flex-1">
                       {item.description}
                     </p>
 
-                    <div className="mt-4 pt-4 border-t border-slate-100 flex items-end justify-between gap-3">
+                    <div className="mt-4 pt-4 border-t border-slate-100 flex items-end justify-between gap-2.5">
                       <div className="min-w-0">
                         <p className="text-[11px] text-slate-500 tabular-nums">
                           {withDriverDefault ? 'Antar ke lokasi' : 'Ambil sendiri'} · {rentalDays} hari
@@ -475,25 +565,31 @@ export const FleetView: React.FC<FleetViewProps> = ({
                           <span className="text-xs font-normal text-slate-500"> /hari</span>
                         </p>
                         <p className="text-[11px] text-slate-500 tabular-nums truncate">
-                          Est. total {formatIDR(estTotal)}
-                          {item.deposit && item.deposit > 0
-                            ? ` · Deposit ${formatIDR(item.deposit)}`
-                            : ''}
+                          Est. {formatIDR(estTotal)}
                         </p>
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={!isAvailable}
-                        onClick={() => onBookVehicle(item)}
-                        className={`min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                          isAvailable
-                            ? 'bg-teal-700 text-white hover:bg-teal-800'
-                            : 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                        }`}
-                      >
-                        {isAvailable ? 'Sewa' : 'Tidak Tersedia'}
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onViewDetail(item)}
+                          className="min-h-[42px] px-3 py-2 text-xs font-medium text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+                        >
+                          Detail
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!isAvailable}
+                          onClick={() => onBookVehicle(item)}
+                          className={`min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg whitespace-nowrap transition-colors cursor-pointer ${
+                            isAvailable
+                              ? 'bg-teal-700 text-white hover:bg-teal-800'
+                              : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                          }`}
+                        >
+                          {isAvailable ? 'Sewa' : 'Penuh'}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </article>
@@ -530,6 +626,18 @@ export const FleetView: React.FC<FleetViewProps> = ({
               Konfirmasi pesanan otomatis tersambung ke WhatsApp Admin sehingga serah terima alat lebih cepat dan terpantau.
             </p>
           </div>
+        </div>
+        <div className="mt-6 pt-5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
+          <p className="text-slate-600">
+            Punya kamera, tenda, perkakas, atau alat acara yang jarang dipakai di Manado?
+          </p>
+          <button
+            type="button"
+            onClick={onOpenPartnerSignup}
+            className="text-teal-700 font-semibold hover:underline whitespace-nowrap shrink-0 text-left sm:text-right cursor-pointer"
+          >
+            Daftar Jadi Mitra Gratis →
+          </button>
         </div>
       </section>
     </div>

@@ -41,6 +41,11 @@ service cloud.firestore {
       );
     }
 
+    function isPartner() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/partners/$(request.auth.uid));
+    }
+
     function isNonEmptyString(val, minLen, maxLen) {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
@@ -84,6 +89,8 @@ service cloud.firestore {
         && (!('stock' in data) || (data.stock is int && data.stock >= 0 && data.stock <= 999))
         && (!('deposit' in data) || (data.deposit is number && data.deposit >= 0 && data.deposit <= 100000000))
         && (!('ownerName' in data) || isOptionalString(data.ownerName, 80))
+        && (!('ownerId' in data) || (data.ownerId is string && isValidId(data.ownerId)))
+        && (!('reviewCount' in data) || (data.reviewCount is int && data.reviewCount >= 0))
         && data.features is list && data.features.size() <= 10
         && (data.features.size() == 0 || (data.features[0] is string && data.features[0].size() <= 60))
         && data.rating is number && data.rating >= 0 && data.rating <= 5
@@ -98,7 +105,22 @@ service cloud.firestore {
         && isNonEmptyString(data.email, 3, 150)
         && isOptionalString(data.phone, 24)
         && isOptionalString(data.city, 50)
-        && data.role in ['customer', 'admin']
+        && (!('address' in data) || isOptionalString(data.address, 200))
+        && (!('storeName' in data) || isOptionalString(data.storeName, 80))
+        && data.role in ['customer', 'partner', 'admin']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPartnerStore(data) {
+      return data.uid is string && isValidId(data.uid)
+        && isNonEmptyString(data.storeName, 2, 80)
+        && isOptionalString(data.description, 300)
+        && isNonEmptyString(data.whatsappPhone, 8, 24)
+        && isOptionalString(data.locationLabel, 200)
+        && data.locationLat is number && data.locationLat >= -90 && data.locationLat <= 90
+        && data.locationLng is number && data.locationLng >= -180 && data.locationLng <= 180
+        && data.status in ['active', 'suspended']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -107,6 +129,7 @@ service cloud.firestore {
       return data.id is string && isValidId(data.id)
         && isNonEmptyString(data.bookingCode, 6, 20) && data.bookingCode.matches('^[A-Z0-9\\-]+$')
         && data.customerId is string && isValidId(data.customerId)
+        && (!('partnerId' in data) || isOptionalString(data.partnerId, 128))
         && isNonEmptyString(data.customerName, 1, 100)
         && isNonEmptyString(data.customerEmail, 3, 150)
         && isNonEmptyString(data.customerPhone, 8, 24)
@@ -120,6 +143,7 @@ service cloud.firestore {
         && isNonEmptyString(data.startDate, 10, 10)
         && isNonEmptyString(data.endDate, 10, 10)
         && data.days is int && data.days >= 1 && data.days <= 365
+        && (!('quantity' in data) || (data.quantity is int && data.quantity >= 1 && data.quantity <= 999))
         && data.withDriver is bool
         && isOptionalString(data.driverName, 80)
         && isOptionalString(data.driverPhone, 24)
@@ -127,12 +151,59 @@ service cloud.firestore {
         && data.driverFee is number && data.driverFee >= 0
         && data.insuranceFee is number && data.insuranceFee >= 0
         && data.totalAmount is number && data.totalAmount > 0 && data.totalAmount <= 500000000
+        && (!('platformFeeRate' in data) || (data.platformFeeRate is number && data.platformFeeRate >= 0 && data.platformFeeRate <= 50))
+        && (!('platformFee' in data) || (data.platformFee is number && data.platformFee >= 0))
+        && (!('partnerPayout' in data) || (data.partnerPayout is number && data.partnerPayout >= 0))
+        && (!('hasIdCard' in data) || data.hasIdCard is bool)
+        && (!('reviewSubmitted' in data) || data.reviewSubmitted is bool)
         && data.paymentMethod in ['QRIS', 'VA_BCA', 'VA_MANDIRI', 'VA_BNI', 'EWALLET', 'CARD']
         && data.paymentStatus in ['paid', 'pending', 'refunded']
         && isNonEmptyString(data.paymentRef, 3, 64)
         && data.status in ['confirmed', 'en_route', 'active', 'completed', 'cancelled']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidBookingKtp(data) {
+      return data.bookingId is string && isValidId(data.bookingId)
+        && data.customerId is string && isValidId(data.customerId)
+        && isNonEmptyString(data.idCardImage, 20, 200000)
+        && data.idCardType in ['KTP', 'SIM', 'Paspor / Lainnya']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBookedSlot(data) {
+      return data.id is string && isValidId(data.id)
+        && data.vehicleId is string && isValidId(data.vehicleId)
+        && (!('partnerId' in data) || isOptionalString(data.partnerId, 128))
+        && (!('bookingId' in data) || isOptionalString(data.bookingId, 128))
+        && isNonEmptyString(data.startDate, 10, 10)
+        && isNonEmptyString(data.endDate, 10, 10)
+        && data.quantity is int && data.quantity >= 1 && data.quantity <= 999
+        && data.type in ['booking', 'blocked']
+        && data.status in ['active', 'cancelled']
+        && (!('note' in data) || isOptionalString(data.note, 100))
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.id is string && isValidId(data.id)
+        && data.bookingId is string && isValidId(data.bookingId)
+        && data.vehicleId is string && isValidId(data.vehicleId)
+        && (!('partnerId' in data) || isOptionalString(data.partnerId, 128))
+        && data.customerId is string && isValidId(data.customerId)
+        && isNonEmptyString(data.customerName, 1, 80)
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && isOptionalString(data.comment, 400)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFavorite(data) {
+      return data.id is string && isValidId(data.id)
+        && data.userId is string && isValidId(data.userId)
+        && data.vehicleId is string && isValidId(data.vehicleId)
+        && data.createdAt is timestamp;
     }
 
     function isValidDriverLocation(data) {
@@ -162,6 +233,7 @@ service cloud.firestore {
         && data.bookingId is string && isValidId(data.bookingId)
         && isNonEmptyString(data.bookingCode, 6, 20)
         && data.customerId is string && isValidId(data.customerId)
+        && (!('partnerId' in data) || isOptionalString(data.partnerId, 128))
         && isNonEmptyString(data.recipientName, 1, 100)
         && isNonEmptyString(data.recipientPhone, 8, 24)
         && data.messageType in ['booking_confirmed', 'driver_assigned', 'driver_arriving', 'trip_completed', 'payment_receipt']
@@ -190,14 +262,17 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------
-    // 1. Vehicles Catalog (Public Read, Admin Write)
+    // 1. Vehicles / Rental Items Catalog (Public Read, Admin / Partner Owner Write)
     // ---------------------------------------------------------
     match /vehicles/{vehicleId} {
       allow get: if isValidId(vehicleId);
       allow list: if true;
 
-      allow create: if isAdmin()
-        && isValidId(vehicleId)
+      allow create: if isValidId(vehicleId)
+        && (
+          isAdmin() ||
+          (isPartner() && 'ownerId' in incoming() && incoming().ownerId == request.auth.uid && incoming().status == 'available')
+        )
         && incoming().keys().hasAll([
           'id', 'name', 'brand', 'category', 'city', 'transmission',
           'seats', 'luggage', 'fuel', 'year', 'plateNumber', 'dailyRate',
@@ -209,7 +284,7 @@ service cloud.firestore {
           'seats', 'luggage', 'fuel', 'year', 'plateNumber', 'dailyRate',
           'driverFeePerDay', 'status', 'imageUrl', 'imageUrls', 'description',
           'locationLabel', 'locationLat', 'locationLng',
-          'condition', 'stock', 'deposit', 'ownerName',
+          'condition', 'stock', 'deposit', 'ownerName', 'ownerId', 'reviewCount',
           'features', 'rating', 'totalTrips', 'createdAt', 'updatedAt'
         ])
         && isValidVehicle(incoming())
@@ -217,26 +292,51 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isAdmin()
-        && isValidId(vehicleId)
+      allow update: if isValidId(vehicleId)
         && isValidVehicle(incoming())
         && incoming().id == existing().id
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'brand', 'category', 'city', 'transmission',
-          'seats', 'luggage', 'fuel', 'year', 'plateNumber', 'dailyRate',
-          'driverFeePerDay', 'status', 'imageUrl', 'imageUrls', 'description',
-          'locationLabel', 'locationLat', 'locationLng',
-          'condition', 'stock', 'deposit', 'ownerName',
-          'features', 'rating', 'totalTrips', 'updatedAt'
-        ]);
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'brand', 'category', 'city', 'transmission',
+              'seats', 'luggage', 'fuel', 'year', 'plateNumber', 'dailyRate',
+              'driverFeePerDay', 'status', 'imageUrl', 'imageUrls', 'description',
+              'locationLabel', 'locationLat', 'locationLng',
+              'condition', 'stock', 'deposit', 'ownerName', 'ownerId', 'reviewCount',
+              'features', 'rating', 'totalTrips', 'updatedAt'
+            ])
+          ) ||
+          (
+            isPartner()
+            && 'ownerId' in existing()
+            && existing().ownerId == request.auth.uid
+            && incoming().ownerId == existing().ownerId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'brand', 'category', 'city', 'transmission',
+              'seats', 'luggage', 'fuel', 'year', 'plateNumber', 'dailyRate',
+              'driverFeePerDay', 'status', 'imageUrl', 'imageUrls', 'description',
+              'locationLabel', 'locationLat', 'locationLng',
+              'condition', 'stock', 'deposit', 'ownerName',
+              'features', 'updatedAt'
+            ])
+          ) ||
+          (
+            isVerifiedUser()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'reviewCount', 'updatedAt'])
+          )
+        );
 
-      allow delete: if isAdmin() && isValidId(vehicleId);
+      allow delete: if isValidId(vehicleId) && (
+        isAdmin() ||
+        (isPartner() && 'ownerId' in existing() && existing().ownerId == request.auth.uid)
+      );
     }
 
     // ---------------------------------------------------------
-    // 2. Users (PII Isolated: Owner or Admin Only)
+    // 2. Users (PII Isolated: Owner or Admin Only, Role Locked on Update)
     // ---------------------------------------------------------
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
@@ -245,11 +345,11 @@ service cloud.firestore {
       allow create: if isValidId(userId)
         && isOwner(userId)
         && incoming().keys().hasAll(['uid', 'displayName', 'email', 'phone', 'city', 'role', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'city', 'role', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'city', 'address', 'storeName', 'role', 'createdAt', 'updatedAt'])
         && isValidUserProfile(incoming())
         && incoming().uid == userId
         && incoming().email == request.auth.token.email
-        && (incoming().role == 'customer' || isAdmin())
+        && (incoming().role in ['customer', 'partner'] || isAdmin())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -259,15 +359,45 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phone', 'city', 'role', 'updatedAt'])) ||
-          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'city', 'updatedAt']))
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phone', 'city', 'address', 'storeName', 'role', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'city', 'address', 'storeName', 'updatedAt']))
         );
 
       allow delete: if isAdmin() && isValidId(userId);
     }
 
     // ---------------------------------------------------------
-    // 3. Admins (Admin Only)
+    // 3. Partner Stores (Public Read, Owner or Admin Write)
+    // ---------------------------------------------------------
+    match /partners/{partnerId} {
+      allow get: if isValidId(partnerId);
+      allow list: if true;
+
+      allow create: if isValidId(partnerId)
+        && (isOwner(partnerId) || isAdmin())
+        && incoming().keys().hasAll(['uid', 'storeName', 'description', 'whatsappPhone', 'locationLabel', 'locationLat', 'locationLng', 'status', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'storeName', 'description', 'whatsappPhone', 'locationLabel', 'locationLat', 'locationLng', 'status', 'createdAt', 'updatedAt'])
+        && isValidPartnerStore(incoming())
+        && incoming().uid == partnerId
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(partnerId)
+        && isValidPartnerStore(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['storeName', 'description', 'whatsappPhone', 'locationLabel', 'locationLat', 'locationLng', 'status', 'updatedAt'])) ||
+          (isOwner(partnerId) && incoming().status == existing().status && incoming().diff(existing()).affectedKeys().hasOnly(['storeName', 'description', 'whatsappPhone', 'locationLabel', 'locationLat', 'locationLng', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(partnerId);
+    }
+
+    // ---------------------------------------------------------
+    // 4. Admins (Admin Only)
     // ---------------------------------------------------------
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && isAdmin();
@@ -284,14 +414,18 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------
-    // 4. Bookings (Customer Owner or Admin)
+    // 5. Bookings (Customer Owner, Partner Owner, or Admin)
     // ---------------------------------------------------------
     match /bookings/{bookingId} {
       allow get: if isValidId(bookingId) && isVerifiedUser() && (
-        existing().customerId == request.auth.uid || isAdmin()
+        existing().customerId == request.auth.uid ||
+        ('partnerId' in existing() && existing().partnerId == request.auth.uid) ||
+        isAdmin()
       );
       allow list: if isVerifiedUser() && (
-        existing().customerId == request.auth.uid || isAdmin()
+        existing().customerId == request.auth.uid ||
+        ('partnerId' in existing() && existing().partnerId == request.auth.uid) ||
+        isAdmin()
       );
 
       allow create: if isVerifiedUser()
@@ -304,10 +438,11 @@ service cloud.firestore {
           'paymentMethod', 'paymentStatus', 'paymentRef', 'status', 'createdAt', 'updatedAt'
         ])
         && incoming().keys().hasOnly([
-          'id', 'bookingCode', 'customerId', 'customerName', 'customerEmail', 'customerPhone',
+          'id', 'bookingCode', 'customerId', 'partnerId', 'customerName', 'customerEmail', 'customerPhone',
           'vehicleId', 'vehicleName', 'vehiclePlate', 'vehicleImage', 'city',
-          'pickupLocation', 'dropoffLocation', 'startDate', 'endDate', 'days', 'withDriver',
+          'pickupLocation', 'dropoffLocation', 'startDate', 'endDate', 'days', 'quantity', 'withDriver',
           'driverName', 'driverPhone', 'basePrice', 'driverFee', 'insuranceFee', 'totalAmount',
+          'platformFeeRate', 'platformFee', 'partnerPayout', 'hasIdCard', 'reviewSubmitted',
           'paymentMethod', 'paymentStatus', 'paymentRef', 'status', 'createdAt', 'updatedAt'
         ])
         && isValidBooking(incoming())
@@ -329,18 +464,165 @@ service cloud.firestore {
         && (
           isAdmin() ||
           (
+            isPartner()
+            && 'partnerId' in existing()
+            && existing().partnerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'driverName', 'driverPhone', 'updatedAt'])
+          ) ||
+          (
             existing().customerId == request.auth.uid
             && existing().status in ['confirmed', 'en_route']
             && incoming().status == 'cancelled'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          (
+            existing().customerId == request.auth.uid
+            && existing().status == 'completed'
+            && incoming().reviewSubmitted == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['reviewSubmitted', 'updatedAt'])
           )
         );
 
       allow delete: if isAdmin() && isValidId(bookingId);
+
+      // Private KTP / Collateral Sub-Document (Strictly Isolated)
+      match /private/{docId} {
+        allow get: if isVerifiedUser() && docId == 'ktp' && (
+          get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid ||
+          ('partnerId' in get(/databases/$(database)/documents/bookings/$(bookingId)).data &&
+            get(/databases/$(database)/documents/bookings/$(bookingId)).data.partnerId == request.auth.uid) ||
+          isAdmin()
+        );
+        allow list: if isAdmin();
+
+        allow create: if isVerifiedUser()
+          && docId == 'ktp'
+          && incoming().keys().hasAll(['bookingId', 'customerId', 'idCardImage', 'idCardType', 'createdAt'])
+          && incoming().keys().hasOnly(['bookingId', 'customerId', 'idCardImage', 'idCardType', 'createdAt'])
+          && isValidBookingKtp(incoming())
+          && incoming().bookingId == bookingId
+          && incoming().customerId == request.auth.uid
+          && existsAfter(/databases/$(database)/documents/bookings/$(bookingId))
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isAdmin();
+      }
     }
 
     // ---------------------------------------------------------
-    // 5. Driver Locations (Master Gate — Read & Update Admin Only)
+    // 6. Booked Slots (PII-Free Availability Calendar Index)
+    // ---------------------------------------------------------
+    match /booked_slots/{slotId} {
+      allow get: if isValidId(slotId);
+      allow list: if true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(slotId)
+        && incoming().keys().hasAll(['id', 'vehicleId', 'startDate', 'endDate', 'quantity', 'type', 'status', 'createdBy', 'createdAt'])
+        && incoming().keys().hasOnly(['id', 'vehicleId', 'partnerId', 'bookingId', 'startDate', 'endDate', 'quantity', 'type', 'status', 'note', 'createdBy', 'createdAt'])
+        && isValidBookedSlot(incoming())
+        && incoming().id == slotId
+        && incoming().createdBy == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && (
+          (incoming().type == 'booking' && 'bookingId' in incoming() && existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId))) ||
+          (incoming().type == 'blocked' && (isAdmin() || (isPartner() && 'partnerId' in incoming() && incoming().partnerId == request.auth.uid)))
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(slotId)
+        && isValidBookedSlot(incoming())
+        && incoming().id == existing().id
+        && incoming().vehicleId == existing().vehicleId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        && incoming().status == 'cancelled'
+        && (
+          isAdmin() ||
+          existing().createdBy == request.auth.uid ||
+          ('partnerId' in existing() && existing().partnerId == request.auth.uid)
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(slotId) && (
+        isAdmin() ||
+        existing().createdBy == request.auth.uid ||
+        ('partnerId' in existing() && existing().partnerId == request.auth.uid)
+      );
+    }
+
+    // ---------------------------------------------------------
+    // 7. Verified Reviews (Public Read, Owner Post-Completion Write)
+    // ---------------------------------------------------------
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(reviewId)
+        && incoming().keys().hasAll(['id', 'bookingId', 'vehicleId', 'customerId', 'customerName', 'rating', 'comment', 'createdAt'])
+        && incoming().keys().hasOnly(['id', 'bookingId', 'vehicleId', 'partnerId', 'customerId', 'customerName', 'rating', 'comment', 'createdAt'])
+        && isValidReview(incoming())
+        && incoming().id == reviewId
+        && reviewId == incoming().bookingId
+        && incoming().customerId == request.auth.uid
+        && exists(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+        && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.customerId == request.auth.uid
+        && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.status == 'completed'
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(reviewId);
+    }
+
+    // ---------------------------------------------------------
+    // 8. Favorites (Owner Isolated)
+    // ---------------------------------------------------------
+    match /favorites/{favoriteId} {
+      allow get: if isValidId(favoriteId) && isVerifiedUser() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(favoriteId)
+        && incoming().keys().hasAll(['id', 'userId', 'vehicleId', 'createdAt'])
+        && incoming().keys().hasOnly(['id', 'userId', 'vehicleId', 'createdAt'])
+        && isValidFavorite(incoming())
+        && incoming().id == favoriteId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(favoriteId) && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // ---------------------------------------------------------
+    // 9. Platform Settings (Commission Config — Public Read, Admin Write)
+    // ---------------------------------------------------------
+    match /settings/{settingId} {
+      allow get: if settingId == 'platform';
+      allow list: if isAdmin();
+
+      allow create, update: if isAdmin()
+        && settingId == 'platform'
+        && incoming().keys().hasAll(['platformFeeRate', 'updatedAt'])
+        && incoming().keys().hasOnly(['platformFeeRate', 'updatedAt'])
+        && incoming().platformFeeRate is number
+        && incoming().platformFeeRate >= 0
+        && incoming().platformFeeRate <= 50
+        && incoming().updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // 10. Driver Locations (Master Gate — Read & Update Admin Only)
     // ---------------------------------------------------------
     match /driver_locations/{bookingId} {
       allow get: if isValidId(bookingId) && isAdmin();
@@ -385,14 +667,18 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------
-    // 6. WhatsApp Notification Logs (Owner or Admin Only)
+    // 11. WhatsApp Notification Logs (Owner, Partner, or Admin)
     // ---------------------------------------------------------
     match /whatsapp_logs/{logId} {
       allow get: if isValidId(logId) && isVerifiedUser() && (
-        existing().customerId == request.auth.uid || isAdmin()
+        existing().customerId == request.auth.uid ||
+        ('partnerId' in existing() && existing().partnerId == request.auth.uid) ||
+        isAdmin()
       );
       allow list: if isVerifiedUser() && (
-        existing().customerId == request.auth.uid || isAdmin()
+        existing().customerId == request.auth.uid ||
+        ('partnerId' in existing() && existing().partnerId == request.auth.uid) ||
+        isAdmin()
       );
 
       allow create: if isVerifiedUser()
@@ -402,12 +688,16 @@ service cloud.firestore {
           'recipientPhone', 'messageType', 'messageBody', 'deliveryStatus', 'createdAt'
         ])
         && incoming().keys().hasOnly([
-          'id', 'bookingId', 'bookingCode', 'customerId', 'recipientName',
+          'id', 'bookingId', 'bookingCode', 'customerId', 'partnerId', 'recipientName',
           'recipientPhone', 'messageType', 'messageBody', 'deliveryStatus', 'createdAt'
         ])
         && isValidWhatsappLog(incoming())
         && incoming().id == logId
-        && (incoming().customerId == request.auth.uid || isAdmin())
+        && (
+          incoming().customerId == request.auth.uid ||
+          isAdmin() ||
+          (isPartner() && 'partnerId' in incoming() && incoming().partnerId == request.auth.uid)
+        )
         && existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId))
         && incoming().createdAt == request.time;
 
@@ -424,7 +714,7 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------
-    // 7. Expenses Ledger (Admin Only)
+    // 12. Expenses Ledger (Admin Only)
     // ---------------------------------------------------------
     match /expenses/{expenseId} {
       allow get: if isValidId(expenseId) && isAdmin();

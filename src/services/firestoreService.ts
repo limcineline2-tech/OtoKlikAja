@@ -28,20 +28,40 @@ import {
   resolveManadoLandmark,
 } from '../data/fleetData';
 import {
+  BookedSlot,
   Booking,
   BookingStatus,
+  DEFAULT_PLATFORM_FEE_RATE,
   DriverLocation,
   DriverTrackStatus,
   Expense,
+  Favorite,
+  IdCardType,
+  PartnerStore,
   PaymentMethod,
+  PlatformSettings,
+  Review,
   UserProfile,
   Vehicle,
   VehicleStatus,
   WhatsappLog,
   WhatsappMessageType,
 } from '../types';
+import { calculateCommission } from '../utils/availability';
 import { generateBookingCode, sanitizeId } from '../utils/format';
 import { buildWhatsappMessage } from '../utils/whatsapp';
+
+export async function fetchUserProfile(uid: string): Promise<UserProfile | null> {
+  const safeUid = sanitizeId(uid);
+  try {
+    const snap = await getDoc(doc(db, 'users', safeUid));
+    if (!snap.exists()) return null;
+    return snap.data() as UserProfile;
+  } catch (error) {
+    console.warn(`Unable to fetch profile users/${safeUid}:`, error);
+    return null;
+  }
+}
 
 export async function ensureUserProfile(user: {
   uid: string;
@@ -55,33 +75,422 @@ export async function ensureUserProfile(user: {
     user.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
 
   try {
+    const existing = await fetchUserProfile(uid);
+    if (existing) return existing;
+
+    // Non-admin users choose their separated role via RoleOnboardingModal
+    if (!isAdminEmail) return null;
+
     const ref = doc(db, 'users', uid);
-    const snap = await getDocs(
-      query(collection(db, 'users'), where('uid', '==', uid), limit(1))
-    ).catch(() => null);
-
-    if (!snap || snap.empty) {
-      const profile: Omit<UserProfile, 'createdAt' | 'updatedAt'> = {
-        uid,
-        displayName: (user.displayName || user.email.split('@')[0]).slice(0, 100),
-        email: user.email.slice(0, 150),
-        phone: '',
-        city: 'Jakarta',
-        role: isAdminEmail ? 'admin' : 'customer',
-      };
-      await setDoc(ref, {
-        ...profile,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      return profile;
-    }
-
-    return snap.docs[0].data() as UserProfile;
+    const profile: Omit<UserProfile, 'createdAt' | 'updatedAt'> = {
+      uid,
+      displayName: (user.displayName || user.email.split('@')[0]).slice(0, 100),
+      email: user.email.slice(0, 150),
+      phone: '',
+      city: 'Jakarta',
+      role: 'admin',
+    };
+    await setDoc(ref, {
+      ...profile,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return profile;
   } catch (error) {
-    // Profile fetch/create failure should not block catalog browsing
     console.warn(`Unable to sync profile at ${path}:`, error);
     return null;
+  }
+}
+
+export async function registerCustomerProfile(
+  user: { uid: string; email: string | null; displayName: string | null },
+  data: { displayName: string; phone: string; address: string }
+): Promise<UserProfile> {
+  if (!user.email) throw new Error('Email akun Google diperlukan.');
+  const uid = sanitizeId(user.uid);
+  const isAdminEmail =
+    user.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+  const profile: Omit<UserProfile, 'createdAt' | 'updatedAt'> = {
+    uid,
+    displayName: (data.displayName.trim() || user.displayName || user.email.split('@')[0]).slice(0, 100),
+    email: user.email.slice(0, 150),
+    phone: data.phone.trim().slice(0, 24),
+    city: 'Jakarta',
+    address: data.address.trim().slice(0, 200),
+    role: isAdminEmail ? 'admin' : 'customer',
+  };
+  try {
+    await setDoc(doc(db, 'users', uid), {
+      ...profile,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return profile;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `users/${uid}`);
+  }
+}
+
+export async function registerPartnerStore(
+  user: { uid: string; email: string | null; displayName: string | null },
+  data: {
+    displayName: string;
+    storeName: string;
+    description: string;
+    whatsappPhone: string;
+    locationLabel: string;
+    locationLat: number;
+    locationLng: number;
+  }
+): Promise<{ profile: UserProfile; partner: PartnerStore }> {
+  if (!user.email) throw new Error('Email akun Google diperlukan.');
+  const uid = sanitizeId(user.uid);
+  const isAdminEmail =
+    user.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+  const cleanStoreName = data.storeName.trim().slice(0, 80);
+  const cleanPhone = data.whatsappPhone.trim().slice(0, 24);
+  const cleanLabel = data.locationLabel.trim().slice(0, 200);
+
+  const profile: Omit<UserProfile, 'createdAt' | 'updatedAt'> = {
+    uid,
+    displayName: (data.displayName.trim() || user.displayName || cleanStoreName).slice(0, 100),
+    email: user.email.slice(0, 150),
+    phone: cleanPhone,
+    city: 'Jakarta',
+    address: cleanLabel,
+    storeName: cleanStoreName,
+    role: isAdminEmail ? 'admin' : 'partner',
+  };
+
+  const partner: Omit<PartnerStore, 'createdAt' | 'updatedAt'> = {
+    uid,
+    storeName: cleanStoreName,
+    description: data.description.trim().slice(0, 300),
+    whatsappPhone: cleanPhone,
+    locationLabel: cleanLabel,
+    locationLat: Number(data.locationLat.toFixed(6)),
+    locationLng: Number(data.locationLng.toFixed(6)),
+    status: 'active',
+  };
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'users', uid), {
+      ...profile,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'partners', uid), {
+      ...partner,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return { profile, partner };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `partners/${uid}`);
+  }
+}
+
+export async function updateCustomerProfile(
+  uid: string,
+  data: { displayName: string; phone: string; address: string }
+): Promise<void> {
+  const safeUid = sanitizeId(uid);
+  try {
+    await updateDoc(doc(db, 'users', safeUid), {
+      displayName: data.displayName.trim().slice(0, 100),
+      phone: data.phone.trim().slice(0, 24),
+      address: data.address.trim().slice(0, 200),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${safeUid}`);
+  }
+}
+
+export async function updatePartnerStore(
+  uid: string,
+  data: {
+    storeName: string;
+    description: string;
+    whatsappPhone: string;
+    locationLabel: string;
+    locationLat: number;
+    locationLng: number;
+  }
+): Promise<void> {
+  const safeUid = sanitizeId(uid);
+  const cleanStoreName = data.storeName.trim().slice(0, 80);
+  const cleanPhone = data.whatsappPhone.trim().slice(0, 24);
+  const cleanLabel = data.locationLabel.trim().slice(0, 200);
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'partners', safeUid), {
+      storeName: cleanStoreName,
+      description: data.description.trim().slice(0, 300),
+      whatsappPhone: cleanPhone,
+      locationLabel: cleanLabel,
+      locationLat: Number(data.locationLat.toFixed(6)),
+      locationLng: Number(data.locationLng.toFixed(6)),
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'users', safeUid), {
+      storeName: cleanStoreName,
+      phone: cleanPhone,
+      address: cleanLabel,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `partners/${safeUid}`);
+  }
+}
+
+export async function fetchPublicPartners(): Promise<PartnerStore[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'partners'), limit(50)));
+    return snap.docs.map((d) => ({
+      ...(d.data() as PartnerStore),
+      uid: d.id,
+    }));
+  } catch (error) {
+    console.warn('Unable to fetch partners:', error);
+    return [];
+  }
+}
+
+export async function adminSetPartnerStatus(
+  partnerUid: string,
+  status: 'active' | 'suspended'
+): Promise<void> {
+  const safeUid = sanitizeId(partnerUid);
+  try {
+    await updateDoc(doc(db, 'partners', safeUid), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `partners/${safeUid}`);
+  }
+}
+
+export async function fetchPlatformSettings(): Promise<PlatformSettings> {
+  try {
+    const snap = await getDoc(doc(db, 'settings', 'platform'));
+    if (!snap.exists()) return { platformFeeRate: DEFAULT_PLATFORM_FEE_RATE };
+    const data = snap.data() as Partial<PlatformSettings>;
+    const rate =
+      typeof data.platformFeeRate === 'number' && Number.isFinite(data.platformFeeRate)
+        ? Math.max(0, Math.min(50, data.platformFeeRate))
+        : DEFAULT_PLATFORM_FEE_RATE;
+    return { platformFeeRate: rate, updatedAt: data.updatedAt };
+  } catch {
+    return { platformFeeRate: DEFAULT_PLATFORM_FEE_RATE };
+  }
+}
+
+export async function adminUpdatePlatformFeeRate(rate: number): Promise<void> {
+  const safeRate = Math.max(0, Math.min(50, Number(rate.toFixed(1))));
+  try {
+    await setDoc(doc(db, 'settings', 'platform'), {
+      platformFeeRate: safeRate,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'settings/platform');
+  }
+}
+
+export async function fetchBookedSlots(): Promise<BookedSlot[]> {
+  try {
+    const q = query(
+      collection(db, 'booked_slots'),
+      where('status', '==', 'active'),
+      limit(300)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      ...(d.data() as BookedSlot),
+      id: d.id,
+    }));
+  } catch (error) {
+    console.warn('Unable to fetch booked_slots:', error);
+    return [];
+  }
+}
+
+export async function createBlockedSlot(payload: {
+  vehicleId: string;
+  partnerId?: string;
+  startDate: string;
+  endDate: string;
+  quantity: number;
+  note?: string;
+}): Promise<BookedSlot> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Silakan masuk terlebih dahulu.');
+  const id = sanitizeId(`slot-blk-${Date.now()}-${Math.floor(Math.random() * 900 + 100)}`);
+  const slot: Omit<BookedSlot, 'createdAt'> = {
+    id,
+    vehicleId: sanitizeId(payload.vehicleId),
+    ...(payload.partnerId ? { partnerId: sanitizeId(payload.partnerId) } : {}),
+    startDate: payload.startDate,
+    endDate: payload.endDate,
+    quantity: Math.max(1, Math.min(999, Math.round(payload.quantity))),
+    type: 'blocked',
+    status: 'active',
+    ...(payload.note?.trim() ? { note: payload.note.trim().slice(0, 100) } : {}),
+    createdBy: uid,
+  };
+  try {
+    await setDoc(doc(db, 'booked_slots', id), {
+      ...slot,
+      createdAt: serverTimestamp(),
+    });
+    return slot;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `booked_slots/${id}`);
+  }
+}
+
+export async function deleteBookedSlot(slotId: string): Promise<void> {
+  const safeId = sanitizeId(slotId);
+  try {
+    await deleteDoc(doc(db, 'booked_slots', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `booked_slots/${safeId}`);
+  }
+}
+
+export async function fetchPublicReviews(): Promise<Review[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'reviews'), limit(200)));
+    return snap.docs
+      .map((d) => ({ ...(d.data() as Review), id: d.id }))
+      .sort((a, b) => (b.id > a.id ? 1 : -1));
+  } catch (error) {
+    console.warn('Unable to fetch reviews:', error);
+    return [];
+  }
+}
+
+export async function submitReviewAndUpdateRating(payload: {
+  booking: Booking;
+  rating: number;
+  comment: string;
+  existingReviewsForVehicle: Review[];
+}): Promise<Review> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Silakan masuk terlebih dahulu.');
+  const reviewId = sanitizeId(payload.booking.id);
+  const clampedRating = Math.max(1, Math.min(5, Math.round(payload.rating)));
+  const review: Omit<Review, 'createdAt'> = {
+    id: reviewId,
+    bookingId: payload.booking.id,
+    vehicleId: payload.booking.vehicleId,
+    ...(payload.booking.partnerId ? { partnerId: payload.booking.partnerId } : {}),
+    customerId: uid,
+    customerName: (payload.booking.customerName || 'Penyewa').slice(0, 80),
+    rating: clampedRating,
+    comment: payload.comment.trim().slice(0, 400),
+  };
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'reviews', reviewId), {
+      ...review,
+      createdAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'bookings', payload.booking.id), {
+      reviewSubmitted: true,
+      updatedAt: serverTimestamp(),
+    });
+
+    const vehRef = doc(db, 'vehicles', sanitizeId(payload.booking.vehicleId));
+    const vehSnap = await getDoc(vehRef).catch(() => null);
+    if (vehSnap && vehSnap.exists()) {
+      const priorRatings = payload.existingReviewsForVehicle
+        .filter((r) => r.id !== reviewId)
+        .map((r) => r.rating);
+      const totalCount = priorRatings.length + 1;
+      const sumRatings = priorRatings.reduce((acc, r) => acc + r, 0) + clampedRating;
+      const avgRating = Number((sumRatings / totalCount).toFixed(1));
+      batch.update(vehRef, {
+        rating: avgRating,
+        reviewCount: totalCount,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+    return review;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `reviews/${reviewId}`);
+  }
+}
+
+export async function fetchUserFavorites(uid: string): Promise<Favorite[]> {
+  const safeUid = sanitizeId(uid);
+  try {
+    const q = query(
+      collection(db, 'favorites'),
+      where('userId', '==', safeUid),
+      limit(100)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ ...(d.data() as Favorite), id: d.id }));
+  } catch (error) {
+    console.warn('Unable to fetch favorites:', error);
+    return [];
+  }
+}
+
+export async function toggleFavorite(
+  uid: string,
+  vehicleId: string,
+  currentlyFavorited: boolean
+): Promise<boolean> {
+  const safeUid = sanitizeId(uid);
+  const safeVehicleId = sanitizeId(vehicleId);
+  const favId = sanitizeId(`${safeUid}_${safeVehicleId}`);
+  const ref = doc(db, 'favorites', favId);
+  try {
+    if (currentlyFavorited) {
+      await deleteDoc(ref);
+      return false;
+    }
+    await setDoc(ref, {
+      id: favId,
+      userId: safeUid,
+      vehicleId: safeVehicleId,
+      createdAt: serverTimestamp(),
+    });
+    return true;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      currentlyFavorited ? OperationType.DELETE : OperationType.CREATE,
+      `favorites/${favId}`
+    );
+  }
+}
+
+export async function fetchBookingKtp(
+  bookingId: string
+): Promise<{ idCardImage: string; idCardType: IdCardType } | null> {
+  const safeId = sanitizeId(bookingId);
+  try {
+    const snap = await getDoc(doc(db, 'bookings', safeId, 'private', 'ktp'));
+    if (!snap.exists()) return null;
+    const data = snap.data() as { idCardImage?: string; idCardType?: IdCardType };
+    if (!data.idCardImage) return null;
+    return {
+      idCardImage: data.idCardImage,
+      idCardType: data.idCardType || 'KTP',
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `bookings/${safeId}/private/ktp`);
   }
 }
 
@@ -189,6 +598,12 @@ export async function upsertVehicle(
         ...(vehicle.ownerName?.trim()
           ? { ownerName: vehicle.ownerName.trim().slice(0, 80) }
           : {}),
+        ...(vehicle.ownerId?.trim()
+          ? { ownerId: sanitizeId(vehicle.ownerId) }
+          : {}),
+        ...(typeof vehicle.reviewCount === 'number' && Number.isFinite(vehicle.reviewCount)
+          ? { reviewCount: Math.max(0, Math.round(vehicle.reviewCount)) }
+          : {}),
         features: vehicle.features.slice(0, 10),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -235,8 +650,6 @@ export async function upsertVehicle(
           ? { ownerName: vehicle.ownerName.trim().slice(0, 80) }
           : {}),
         features: vehicle.features.slice(0, 10),
-        rating: vehicle.rating,
-        totalTrips: vehicle.totalTrips,
         updatedAt: serverTimestamp(),
       });
     }
@@ -290,6 +703,12 @@ function buildVehicleCreatePayload(
       : {}),
     ...(vehicle.ownerName?.trim()
       ? { ownerName: vehicle.ownerName.trim().slice(0, 80) }
+      : {}),
+    ...(vehicle.ownerId?.trim()
+      ? { ownerId: sanitizeId(vehicle.ownerId) }
+      : {}),
+    ...(typeof vehicle.reviewCount === 'number' && Number.isFinite(vehicle.reviewCount)
+      ? { reviewCount: Math.max(0, Math.round(vehicle.reviewCount)) }
       : {}),
     features: vehicle.features.slice(0, 10),
     rating: vehicle.rating,
@@ -381,9 +800,13 @@ export interface CreateBookingPayload {
   startDate: string;
   endDate: string;
   days: number;
+  quantity?: number;
   withDriver: boolean;
   paymentMethod: PaymentMethod;
   insuranceFee: number;
+  platformFeeRate?: number;
+  idCardImage?: string;
+  idCardType?: IdCardType;
 }
 
 const GEOCODE_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined) || '';
@@ -432,14 +855,27 @@ export async function createBookingWithTrackingAndWA(
   const bookingCode = generateBookingCode();
   const bookingId = sanitizeId(`bk-${Date.now()}-${Math.floor(Math.random() * 900 + 100)}`);
   const waLogId = sanitizeId(`wa-${Date.now()}-${Math.floor(Math.random() * 900 + 100)}`);
+  const slotId = sanitizeId(`slot-${bookingId}`);
   const driverPick = DEFAULT_DRIVERS[Math.floor(Math.random() * DEFAULT_DRIVERS.length)];
 
-  const basePrice = Math.round(payload.vehicle.dailyRate * payload.days);
+  const quantity = Math.max(1, Math.min(999, Math.round(payload.quantity ?? 1)));
+  const feeRate = Math.max(
+    0,
+    Math.min(50, payload.platformFeeRate ?? DEFAULT_PLATFORM_FEE_RATE)
+  );
+  const basePrice = Math.round(payload.vehicle.dailyRate * payload.days * quantity);
   const driverFee = payload.withDriver
-    ? Math.round(payload.vehicle.driverFeePerDay * payload.days)
+    ? Math.round(payload.vehicle.driverFeePerDay)
     : 0;
   const insuranceFee = Math.round(payload.insuranceFee);
   const totalAmount = basePrice + driverFee + insuranceFee;
+  const { platformFee, partnerPayout } = calculateCommission(
+    basePrice,
+    driverFee,
+    feeRate
+  );
+  const partnerId = payload.vehicle.ownerId ? sanitizeId(payload.vehicle.ownerId) : '';
+  const hasIdCard = Boolean(payload.idCardImage && payload.idCardImage.startsWith('data:image/'));
 
   const paymentRef = `PAY-${bookingCode.replace('LJR-', '')}-${String(Date.now()).slice(-4)}`;
 
@@ -447,6 +883,7 @@ export async function createBookingWithTrackingAndWA(
     id: bookingId,
     bookingCode,
     customerId: user.uid,
+    ...(partnerId ? { partnerId } : {}),
     customerName: payload.customerName.trim().slice(0, 100),
     customerEmail: user.email.slice(0, 150),
     customerPhone: payload.customerPhone.trim().slice(0, 24),
@@ -462,6 +899,7 @@ export async function createBookingWithTrackingAndWA(
     startDate: payload.startDate,
     endDate: payload.endDate,
     days: payload.days,
+    quantity,
     withDriver: payload.withDriver,
     driverName: payload.withDriver ? driverPick.name : 'Ambil Sendiri',
     driverPhone: payload.withDriver ? driverPick.phone : '-',
@@ -469,6 +907,11 @@ export async function createBookingWithTrackingAndWA(
     driverFee,
     insuranceFee,
     totalAmount,
+    platformFeeRate: feeRate,
+    platformFee,
+    partnerPayout,
+    hasIdCard,
+    reviewSubmitted: false,
     paymentMethod: payload.paymentMethod,
     paymentStatus: 'paid',
     paymentRef,
@@ -511,6 +954,7 @@ export async function createBookingWithTrackingAndWA(
     bookingId,
     bookingCode,
     customerId: user.uid,
+    ...(partnerId ? { partnerId } : {}),
     recipientName: booking.customerName,
     recipientPhone: booking.customerPhone,
     messageType: 'booking_confirmed',
@@ -525,6 +969,28 @@ export async function createBookingWithTrackingAndWA(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    batch.set(doc(db, 'booked_slots', slotId), {
+      id: slotId,
+      vehicleId: payload.vehicle.id,
+      ...(partnerId ? { partnerId } : {}),
+      bookingId,
+      startDate: payload.startDate,
+      endDate: payload.endDate,
+      quantity,
+      type: 'booking',
+      status: 'active',
+      createdBy: user.uid,
+      createdAt: serverTimestamp(),
+    });
+    if (hasIdCard && payload.idCardImage) {
+      batch.set(doc(db, 'bookings', bookingId, 'private', 'ktp'), {
+        bookingId,
+        customerId: user.uid,
+        idCardImage: payload.idCardImage.slice(0, 200000),
+        idCardType: payload.idCardType || 'KTP',
+        createdAt: serverTimestamp(),
+      });
+    }
     batch.set(doc(db, 'driver_locations', bookingId), {
       ...driverLocation,
       updatedAt: serverTimestamp(),
@@ -543,10 +1009,20 @@ export async function createBookingWithTrackingAndWA(
 
 export async function cancelCustomerBooking(bookingId: string): Promise<void> {
   try {
-    await updateDoc(doc(db, 'bookings', bookingId), {
+    const safeId = sanitizeId(bookingId);
+    const slotId = sanitizeId(`slot-${safeId}`);
+    const slotRef = doc(db, 'booked_slots', slotId);
+    const slotSnap = await getDoc(slotRef).catch(() => null);
+
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'bookings', safeId), {
       status: 'cancelled',
       updatedAt: serverTimestamp(),
     });
+    if (slotSnap && slotSnap.exists()) {
+      batch.update(slotRef, { status: 'cancelled' });
+    }
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `bookings/${bookingId}`);
   }
@@ -570,6 +1046,14 @@ export async function adminUpdateBookingAndNotify(
       updatedAt: serverTimestamp(),
     });
 
+    if (newStatus === 'cancelled') {
+      const slotRef = doc(db, 'booked_slots', sanitizeId(`slot-${booking.id}`));
+      const slotSnap = await getDoc(slotRef).catch(() => null);
+      if (slotSnap && slotSnap.exists()) {
+        batch.update(slotRef, { status: 'cancelled' });
+      }
+    }
+
     const msgType: WhatsappMessageType =
       newStatus === 'en_route'
         ? 'driver_arriving'
@@ -592,6 +1076,7 @@ export async function adminUpdateBookingAndNotify(
       bookingId: booking.id,
       bookingCode: booking.bookingCode,
       customerId: booking.customerId,
+      ...(booking.partnerId ? { partnerId: sanitizeId(booking.partnerId) } : {}),
       recipientName: booking.customerName,
       recipientPhone: booking.customerPhone,
       messageType: msgType,

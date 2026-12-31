@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessageCircle } from 'lucide-react';
 import {
   onAuthStateChanged,
@@ -23,9 +23,14 @@ import {
   testConnection,
 } from './firebase';
 import {
+  BookedSlot,
   Booking,
+  DEFAULT_PLATFORM_FEE_RATE,
   DriverLocation,
   Expense,
+  PartnerStore,
+  Review,
+  UserProfile,
   Vehicle,
   WhatsappLog,
 } from './types';
@@ -33,15 +38,24 @@ import { DEFAULT_FLEET_CATALOG } from './data/fleetData';
 import { getTodayISO } from './utils/format';
 import {
   ensureUserProfile,
+  fetchBookedSlots,
   fetchExpensesForAdmin,
+  fetchPlatformSettings,
+  fetchPublicPartners,
+  fetchPublicReviews,
   fetchPublicVehicles,
+  fetchUserFavorites,
+  toggleFavorite,
 } from './services/firestoreService';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AppView, Header } from './components/Header';
 import { FleetView } from './components/FleetView';
 import { BookingModal } from './components/BookingModal';
+import { ItemDetailModal } from './components/ItemDetailModal';
+import { RoleOnboardingModal } from './components/RoleOnboardingModal';
 import { TrackingView } from './components/TrackingView';
 import { OrdersView } from './components/OrdersView';
+import { PartnerConsoleView } from './components/PartnerConsoleView';
 import { AdminView } from './components/AdminView';
 import {
   ADMIN_WHATSAPP_DISPLAY,
@@ -54,11 +68,23 @@ function MainApp() {
   const [mapsQuotaHit, setMapsQuotaHit] = useState(false);
 
   const [user, setUser] = useState<User | null>(null);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [profileResolved, setProfileResolved] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState('');
 
+  const [showRoleModal, setShowRoleModal] = useState(false);
+  const [roleModalMode, setRoleModalMode] = useState<'login' | 'signup'>('login');
+  const [roleModalInitial, setRoleModalInitial] = useState<'customer' | 'partner'>('customer');
+  const intendedRoleRef = useRef<'customer' | 'partner' | null>(null);
+
   const [vehicles, setVehicles] = useState<Vehicle[]>(DEFAULT_FLEET_CATALOG);
   const [vehiclesLoading, setVehiclesLoading] = useState(true);
+  const [partners, setPartners] = useState<PartnerStore[]>([]);
+  const [bookedSlots, setBookedSlots] = useState<BookedSlot[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  const [platformFeeRate, setPlatformFeeRate] = useState(DEFAULT_PLATFORM_FEE_RATE);
 
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [bookingsLoading, setBookingsLoading] = useState(false);
@@ -70,12 +96,19 @@ function MainApp() {
   const [endDate, setEndDate] = useState(getTodayISO(2));
   const [withDriverDefault, setWithDriverDefault] = useState(true);
 
+  const [detailVehicle, setDetailVehicle] = useState<Vehicle | null>(null);
   const [bookingVehicle, setBookingVehicle] = useState<Vehicle | null>(null);
+  const [bookingQuantity, setBookingQuantity] = useState(1);
   const [selectedTrackingBookingId, setSelectedTrackingBookingId] = useState<string | null>(null);
 
   const isAdmin =
     Boolean(user?.emailVerified) &&
     user?.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+
+  const currentPartnerStore = useMemo(() => {
+    if (!user?.uid) return null;
+    return partners.find((p) => p.uid === user.uid) || null;
+  }, [partners, user?.uid]);
 
   // Listen for Google Maps Demo Key quota events
   useEffect(() => {
@@ -87,11 +120,41 @@ function MainApp() {
   // Test Firestore connectivity once on boot & observe auth
   useEffect(() => {
     void testConnection();
-    const unsub = onAuthStateChanged(auth, (nextUser) => {
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
       if (nextUser) {
-        void ensureUserProfile(nextUser);
+        setProfileResolved(false);
+        const profile = await ensureUserProfile(nextUser);
+        setUserProfile(profile);
+        setProfileResolved(true);
+        const isNextAdmin =
+          Boolean(nextUser.emailVerified) &&
+          nextUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+        const intended = intendedRoleRef.current;
+        if (isNextAdmin) {
+          intendedRoleRef.current = null;
+          setShowRoleModal(false);
+          if (intended) setActiveView('admin');
+        } else if (!profile) {
+          setRoleModalMode('signup');
+          if (intended) setRoleModalInitial(intended);
+          setShowRoleModal(true);
+        } else if (intended) {
+          intendedRoleRef.current = null;
+          if (profile.role === intended) {
+            setShowRoleModal(false);
+            setActiveView(intended === 'partner' ? 'partner' : 'orders');
+          } else {
+            // Keep modal open so user sees role separation warning clearly
+            setRoleModalInitial(intended);
+            setShowRoleModal(true);
+          }
+        }
+      } else {
+        setUserProfile(null);
+        setProfileResolved(true);
+        setFavoriteIds(new Set());
       }
     });
     return unsub;
@@ -107,6 +170,21 @@ function MainApp() {
     }
   }, []);
 
+  const refreshPartners = useCallback(async () => {
+    const list = await fetchPublicPartners();
+    setPartners(list);
+  }, []);
+
+  const refreshSlots = useCallback(async () => {
+    const list = await fetchBookedSlots();
+    setBookedSlots(list);
+  }, []);
+
+  const refreshReviews = useCallback(async () => {
+    const list = await fetchPublicReviews();
+    setReviews(list);
+  }, []);
+
   const refreshExpenses = useCallback(async () => {
     if (!isAdmin) return;
     try {
@@ -119,12 +197,27 @@ function MainApp() {
 
   useEffect(() => {
     void refreshVehicles();
-  }, [refreshVehicles]);
+    void refreshPartners();
+    void refreshSlots();
+    void refreshReviews();
+    void fetchPlatformSettings().then((s) => setPlatformFeeRate(s.platformFeeRate));
+  }, [refreshVehicles, refreshPartners, refreshSlots, refreshReviews]);
 
-  // Real-time listeners gated on auth readiness and user identity
+  // Load user favorites
   const uid = user?.uid;
   useEffect(() => {
-    if (!authReady || !uid || !user?.emailVerified) {
+    if (!uid || !user?.emailVerified) {
+      setFavoriteIds(new Set());
+      return;
+    }
+    void fetchUserFavorites(uid).then((list) => {
+      setFavoriteIds(new Set(list.map((f) => f.vehicleId)));
+    });
+  }, [uid, user?.emailVerified]);
+
+  // Real-time listeners gated on auth readiness, profile resolution, and role
+  useEffect(() => {
+    if (!authReady || !profileResolved || !uid || !user?.emailVerified) {
       setBookings([]);
       setDriverLocations({});
       setWhatsappLogs([]);
@@ -132,10 +225,13 @@ function MainApp() {
       return;
     }
 
+    const isPartner = userProfile?.role === 'partner';
     setBookingsLoading(true);
     const bookingsQuery = isAdmin
       ? query(collection(db, 'bookings'), limit(100))
-      : query(collection(db, 'bookings'), where('customerId', '==', uid), limit(50));
+      : isPartner
+        ? query(collection(db, 'bookings'), where('partnerId', '==', uid), limit(100))
+        : query(collection(db, 'bookings'), where('customerId', '==', uid), limit(50));
 
     const unsubBookings = onSnapshot(
       bookingsQuery,
@@ -174,7 +270,9 @@ function MainApp() {
 
     const waQuery = isAdmin
       ? query(collection(db, 'whatsapp_logs'), limit(100))
-      : query(collection(db, 'whatsapp_logs'), where('customerId', '==', uid), limit(50));
+      : isPartner
+        ? query(collection(db, 'whatsapp_logs'), where('partnerId', '==', uid), limit(100))
+        : query(collection(db, 'whatsapp_logs'), where('customerId', '==', uid), limit(50));
 
     const unsubWa = onSnapshot(
       waQuery,
@@ -198,7 +296,7 @@ function MainApp() {
       unsubLocations?.();
       unsubWa();
     };
-  }, [authReady, uid, user?.emailVerified, isAdmin, refreshExpenses]);
+  }, [authReady, profileResolved, uid, user?.emailVerified, userProfile?.role, isAdmin, refreshExpenses]);
 
   useEffect(() => {
     if (authReady && !isAdmin && activeView === 'tracking') {
@@ -206,20 +304,76 @@ function MainApp() {
     }
   }, [authReady, isAdmin, activeView]);
 
-  const handleSignIn = async (): Promise<boolean> => {
+  const handleSignIn = async (selectedRole?: 'customer' | 'partner'): Promise<boolean> => {
     setAuthError('');
+    if (selectedRole) {
+      intendedRoleRef.current = selectedRole;
+    }
     try {
       await signInWithPopup(auth, googleProvider);
       return true;
-    } catch {
-      setAuthError('Login Google dibatalkan atau gagal. Silakan coba lagi.');
+    } catch (err) {
+      intendedRoleRef.current = null;
+      const code = (err as { code?: string })?.code;
+      if (code === 'auth/popup-blocked') {
+        setAuthError('Popup login Gmail diblokir browser. Izinkan popup di pengaturan browser lalu coba lagi.');
+      } else if (
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request'
+      ) {
+        setAuthError('Jendela login Gmail ditutup sebelum selesai. Silakan coba lagi.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthError('Domain aplikasi ini belum diizinkan di Firebase Authentication.');
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError('Koneksi internet bermasalah. Periksa jaringan lalu coba lagi.');
+      } else {
+        setAuthError('Login Gmail gagal. Silakan coba lagi.');
+      }
       return false;
     }
   };
 
+  const handleOpenAuthModal = (mode: 'login' | 'signup', role: 'customer' | 'partner') => {
+    setAuthError('');
+    setRoleModalMode(mode);
+    setRoleModalInitial(role);
+    setShowRoleModal(true);
+  };
+
   const handleSignOut = async () => {
+    intendedRoleRef.current = null;
     await signOut(auth);
     setActiveView('fleet');
+  };
+
+  const handleOpenPartnerSignup = () => {
+    handleOpenAuthModal('signup', 'partner');
+  };
+
+  const handleToggleFavorite = async (vehicleId: string) => {
+    if (!user || !user.emailVerified) {
+      const ok = await handleSignIn();
+      if (!ok) return;
+      return;
+    }
+    const currentlyFav = favoriteIds.has(vehicleId);
+    setFavoriteIds((prev) => {
+      const next = new Set(prev);
+      if (currentlyFav) next.delete(vehicleId);
+      else next.add(vehicleId);
+      return next;
+    });
+    try {
+      await toggleFavorite(user.uid, vehicleId, currentlyFav);
+    } catch {
+      // revert on failure
+      setFavoriteIds((prev) => {
+        const next = new Set(prev);
+        if (currentlyFav) next.add(vehicleId);
+        else next.delete(vehicleId);
+        return next;
+      });
+    }
   };
 
   const handleTrackBooking = (booking: Booking) => {
@@ -228,6 +382,8 @@ function MainApp() {
     setActiveView('tracking');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const anyModalOpen = Boolean(bookingVehicle || detailVehicle || showRoleModal);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
@@ -256,12 +412,16 @@ function MainApp() {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         user={user}
+        userProfile={userProfile}
+        isAdmin={isAdmin}
         authLoading={!authReady}
-        onSignIn={() => void handleSignIn()}
+        onOpenAuthModal={handleOpenAuthModal}
+        onQuickGmailLogin={(role) => void handleSignIn(role)}
         onSignOut={() => void handleSignOut()}
+        onOpenPartnerSignup={handleOpenPartnerSignup}
       />
 
-      {authError && (
+      {authError && !showRoleModal && (
         <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-3">
           <p className="text-xs sm:text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-2.5">
             {authError}
@@ -273,6 +433,9 @@ function MainApp() {
         {activeView === 'fleet' && (
           <FleetView
             vehicles={vehicles}
+            bookedSlots={bookedSlots}
+            reviews={reviews}
+            favoriteIds={favoriteIds}
             loading={vehiclesLoading}
             startDate={startDate}
             endDate={endDate}
@@ -283,7 +446,13 @@ function MainApp() {
             onEndDateChange={setEndDate}
             withDriverDefault={withDriverDefault}
             onWithDriverChange={setWithDriverDefault}
-            onBookVehicle={(v) => setBookingVehicle(v)}
+            onBookVehicle={(v) => {
+              setBookingQuantity(1);
+              setBookingVehicle(v);
+            }}
+            onViewDetail={(v) => setDetailVehicle(v)}
+            onToggleFavorite={(id) => void handleToggleFavorite(id)}
+            onOpenPartnerSignup={handleOpenPartnerSignup}
             isAdmin={isAdmin}
             onGoToTracking={() => {
               if (!isAdmin) return;
@@ -310,12 +479,53 @@ function MainApp() {
           <OrdersView
             bookings={bookings}
             whatsappLogs={whatsappLogs}
+            vehicles={vehicles}
+            reviews={reviews}
+            favoriteIds={favoriteIds}
             userSignedIn={Boolean(user)}
+            userProfile={userProfile}
             isAdmin={isAdmin}
             loading={bookingsLoading}
             onSignIn={() => void handleSignIn()}
             onTrackBooking={handleTrackBooking}
             onGoToFleet={() => setActiveView('fleet')}
+            onGoToPartner={() => setActiveView('partner')}
+            onBookVehicle={(v) => {
+              setBookingQuantity(1);
+              setBookingVehicle(v);
+            }}
+            onToggleFavorite={(id) => void handleToggleFavorite(id)}
+            onReviewSubmitted={async () => {
+              await Promise.all([refreshReviews(), refreshVehicles()]);
+            }}
+            onProfileUpdated={(next) => setUserProfile(next)}
+            onSlotsChanged={refreshSlots}
+          />
+        )}
+
+        {activeView === 'partner' && (
+          <PartnerConsoleView
+            userSignedIn={Boolean(user)}
+            userProfile={userProfile}
+            partnerStore={currentPartnerStore}
+            vehicles={vehicles}
+            bookings={bookings}
+            bookedSlots={bookedSlots}
+            platformFeeRate={platformFeeRate}
+            onOpenPartnerSignup={handleOpenPartnerSignup}
+            onRefreshVehicles={refreshVehicles}
+            onRefreshSlots={refreshSlots}
+            onPartnerUpdated={(next) => {
+              setPartners((prev) => {
+                const exists = prev.some((p) => p.uid === next.uid);
+                return exists
+                  ? prev.map((p) => (p.uid === next.uid ? next : p))
+                  : [...prev, next];
+              });
+              if (userProfile) {
+                setUserProfile({ ...userProfile, storeName: next.storeName, phone: next.whatsappPhone });
+              }
+            }}
           />
         )}
 
@@ -329,9 +539,13 @@ function MainApp() {
             bookings={bookings}
             whatsappLogs={whatsappLogs}
             expenses={expenses}
+            partners={partners}
+            platformFeeRate={platformFeeRate}
             onSignIn={() => void handleSignIn()}
             onRefreshVehicles={refreshVehicles}
             onRefreshExpenses={refreshExpenses}
+            onRefreshPartners={refreshPartners}
+            onPlatformFeeUpdated={(rate) => setPlatformFeeRate(rate)}
             onTrackBooking={handleTrackBooking}
             onOpenTracking={() => {
               if (!isAdmin) return;
@@ -349,7 +563,7 @@ function MainApp() {
         </div>
       </footer>
 
-      {!bookingVehicle && (
+      {!anyModalOpen && (
         <a
           href={buildWhatsappUrl(
             ADMIN_WHATSAPP_NUMBER,
@@ -366,22 +580,93 @@ function MainApp() {
         </a>
       )}
 
+      {detailVehicle && (
+        <ItemDetailModal
+          vehicle={detailVehicle}
+          bookedSlots={bookedSlots}
+          reviews={reviews}
+          isFavorited={favoriteIds.has(detailVehicle.id)}
+          startDate={startDate}
+          endDate={endDate}
+          withDriverDefault={withDriverDefault}
+          onChangeDates={(s, e) => {
+            setStartDate(s);
+            setEndDate(e);
+          }}
+          onToggleFavorite={(id) => void handleToggleFavorite(id)}
+          onProceedToBook={(v, qty) => {
+            setDetailVehicle(null);
+            setBookingQuantity(qty);
+            setBookingVehicle(v);
+          }}
+          onClose={() => setDetailVehicle(null)}
+        />
+      )}
+
       {bookingVehicle && (
         <BookingModal
           vehicle={bookingVehicle}
+          bookedSlots={bookedSlots}
+          platformFeeRate={platformFeeRate}
           initialStartDate={startDate}
           initialEndDate={endDate}
+          initialQuantity={bookingQuantity}
           initialWithDriver={withDriverDefault}
-          defaultName={user?.displayName || ''}
+          defaultName={userProfile?.displayName || user?.displayName || ''}
+          defaultPhone={userProfile?.phone || ''}
+          defaultAddress={userProfile?.address || ''}
           userSignedIn={Boolean(user)}
           isAdmin={isAdmin}
           onRequireSignIn={handleSignIn}
-          onClose={() => setBookingVehicle(null)}
+          onClose={() => {
+            setBookingVehicle(null);
+            void refreshSlots();
+          }}
           onSuccessTrack={handleTrackBooking}
           onViewOrders={() => {
             setBookingVehicle(null);
-            setActiveView('orders');
+            void refreshSlots();
+            setActiveView(userProfile?.role === 'partner' ? 'partner' : 'orders');
             window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      )}
+
+      {showRoleModal && (
+        <RoleOnboardingModal
+          user={user}
+          existingProfile={userProfile}
+          initialMode={roleModalMode}
+          initialRole={roleModalInitial}
+          allowClose
+          authError={authError}
+          onRequireSignIn={(role) => handleSignIn(role)}
+          onSignOut={handleSignOut}
+          onGoToExistingConsole={(role) => {
+            setAuthError('');
+            setShowRoleModal(false);
+            setActiveView(
+              role === 'admin' ? 'admin' : role === 'partner' ? 'partner' : 'orders'
+            );
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onCompleted={(profile, partner) => {
+            intendedRoleRef.current = null;
+            setAuthError('');
+            setUserProfile(profile);
+            if (partner) {
+              setPartners((prev) => [...prev.filter((p) => p.uid !== partner.uid), partner]);
+              setActiveView('partner');
+            } else if (profile.role === 'customer') {
+              setActiveView('orders');
+            }
+            setShowRoleModal(false);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onClose={() => {
+            intendedRoleRef.current = null;
+            setAuthError('');
+            setShowRoleModal(false);
           }}
         />
       )}

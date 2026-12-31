@@ -2,7 +2,7 @@
   "entities": {
     "Vehicle": {
       "title": "Vehicle",
-      "description": "Data katalog barang dan alat sewa pada marketplace yang tersedia untuk disewa oleh pelanggan.",
+      "description": "Data katalog barang dan alat sewa pada marketplace OtoKlikAja yang dikelola admin atau mitra pemilik barang.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -29,6 +29,8 @@
         "stock": { "type": "integer" },
         "deposit": { "type": "number" },
         "ownerName": { "type": "string", "maxLength": 80 },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewCount": { "type": "integer" },
         "features": { "type": "array" },
         "rating": { "type": "number" },
         "totalTrips": { "type": "integer" },
@@ -44,7 +46,7 @@
     },
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Profil pribadi pelanggan dengan isolasi PII.",
+      "description": "Profil pribadi pengguna (penyewa, mitra, atau admin) dengan isolasi PII.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -52,20 +54,41 @@
         "email": { "type": "string", "format": "email", "maxLength": 150 },
         "phone": { "type": "string", "maxLength": 24 },
         "city": { "type": "string", "maxLength": 50 },
-        "role": { "type": "string", "enum": ["customer", "admin"] },
+        "address": { "type": "string", "maxLength": 200 },
+        "storeName": { "type": "string", "maxLength": 80 },
+        "role": { "type": "string", "enum": ["customer", "partner", "admin"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "displayName", "email", "phone", "city", "role", "createdAt", "updatedAt"]
     },
+    "PartnerStore": {
+      "title": "PartnerStore",
+      "description": "Profil toko mitra publik (tanpa PII sensitif) untuk pemilik barang yang langsung tayang.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storeName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "whatsappPhone": { "type": "string", "minLength": 8, "maxLength": 24 },
+        "locationLabel": { "type": "string", "maxLength": 200 },
+        "locationLat": { "type": "number" },
+        "locationLng": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "storeName", "description", "whatsappPhone", "locationLabel", "locationLat", "locationLng", "status", "createdAt", "updatedAt"]
+    },
     "Booking": {
       "title": "Booking",
-      "description": "Transaksi pemesanan rental mobil beserta pembayaran instan dan status perjalanan.",
+      "description": "Transaksi penyewaan barang/alat beserta pembayaran QRIS/VA, pembagian komisi otomatis, dan status sewa.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "bookingCode": { "type": "string", "minLength": 6, "maxLength": 20, "pattern": "^[A-Z0-9\\-]+$" },
         "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partnerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "customerName": { "type": "string", "minLength": 1, "maxLength": 100 },
         "customerEmail": { "type": "string", "format": "email", "maxLength": 150 },
         "customerPhone": { "type": "string", "minLength": 8, "maxLength": 24 },
@@ -79,6 +102,7 @@
         "startDate": { "type": "string", "minLength": 10, "maxLength": 10 },
         "endDate": { "type": "string", "minLength": 10, "maxLength": 10 },
         "days": { "type": "integer" },
+        "quantity": { "type": "integer" },
         "withDriver": { "type": "boolean" },
         "driverName": { "type": "string", "maxLength": 80 },
         "driverPhone": { "type": "string", "maxLength": 24 },
@@ -86,6 +110,11 @@
         "driverFee": { "type": "number" },
         "insuranceFee": { "type": "number" },
         "totalAmount": { "type": "number" },
+        "platformFeeRate": { "type": "number" },
+        "platformFee": { "type": "number" },
+        "partnerPayout": { "type": "number" },
+        "hasIdCard": { "type": "boolean" },
+        "reviewSubmitted": { "type": "boolean" },
         "paymentMethod": { "type": "string", "enum": ["QRIS", "VA_BCA", "VA_MANDIRI", "VA_BNI", "EWALLET", "CARD"] },
         "paymentStatus": { "type": "string", "enum": ["paid", "pending", "refunded"] },
         "paymentRef": { "type": "string", "maxLength": 64 },
@@ -101,9 +130,81 @@
         "paymentMethod", "paymentStatus", "paymentRef", "status", "createdAt", "updatedAt"
       ]
     },
+    "BookingKtp": {
+      "title": "BookingKtp",
+      "description": "Sub-dokumen privat foto KTP/jaminan penyewa terkompresi (akses ketat penyewa, mitra terkait, dan admin).",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "idCardImage": { "type": "string", "maxLength": 200000 },
+        "idCardType": { "type": "string", "enum": ["KTP", "SIM", "Paspor / Lainnya"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "customerId", "idCardImage", "idCardType", "createdAt"]
+    },
+    "BookedSlot": {
+      "title": "BookedSlot",
+      "description": "Indeks tanggal terpakai/diblokir bebas PII untuk kalender ketersediaan anti-bentrok.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicleId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partnerId": { "type": "string", "maxLength": 128 },
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "startDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "endDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "quantity": { "type": "integer" },
+        "type": { "type": "string", "enum": ["booking", "blocked"] },
+        "status": { "type": "string", "enum": ["active", "cancelled"] },
+        "note": { "type": "string", "maxLength": 100 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "vehicleId", "startDate", "endDate", "quantity", "type", "status", "createdBy", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Ulasan dan rating penyewa setelah pesanan berstatus selesai.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicleId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partnerId": { "type": "string", "maxLength": 128 },
+        "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "bookingId", "vehicleId", "customerId", "customerName", "rating", "comment", "createdAt"]
+    },
+    "Favorite": {
+      "title": "Favorite",
+      "description": "Daftar barang favorit yang disimpan penyewa.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicleId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "vehicleId", "createdAt"]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Pengaturan komisi platform marketplace yang hanya bisa diubah admin.",
+      "type": "object",
+      "properties": {
+        "platformFeeRate": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["platformFeeRate", "updatedAt"]
+    },
     "DriverLocation": {
       "title": "DriverLocation",
-      "description": "Koordinat pelacakan pengemudi secara real-time untuk pesanan aktif.",
+      "description": "Koordinat pelacakan kurir secara real-time untuk pesanan aktif.",
       "type": "object",
       "properties": {
         "bookingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -141,6 +242,7 @@
         "bookingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "bookingCode": { "type": "string", "maxLength": 20 },
         "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partnerId": { "type": "string", "maxLength": 128 },
         "recipientName": { "type": "string", "maxLength": 100 },
         "recipientPhone": { "type": "string", "maxLength": 24 },
         "messageType": { "type": "string", "enum": ["booking_confirmed", "driver_assigned", "driver_arriving", "trip_completed", "payment_receipt"] },
@@ -155,7 +257,7 @@
     },
     "Expense": {
       "title": "Expense",
-      "description": "Pengeluaran operasional armada untuk laporan keuangan laba rugi otomatis.",
+      "description": "Pengeluaran operasional platform untuk laporan keuangan laba rugi otomatis.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -186,11 +288,15 @@
   "firestore": {
     "/vehicles/{vehicleId}": {
       "schema": { "$ref": "#/entities/Vehicle" },
-      "description": "Katalog armada publik (tanpa PII); mutasi hanya oleh admin."
+      "description": "Katalog barang & alat publik (tanpa PII); mutasi oleh admin atau mitra pemilik item."
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Profil pengguna pribadi; akses dibatasi hanya pemilik atau admin."
+      "description": "Profil pengguna pribadi dengan pemisahan peran customer/partner/admin."
+    },
+    "/partners/{partnerId}": {
+      "schema": { "$ref": "#/entities/PartnerStore" },
+      "description": "Profil toko mitra publik."
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminMarker" },
@@ -198,11 +304,31 @@
     },
     "/bookings/{bookingId}": {
       "schema": { "$ref": "#/entities/Booking" },
-      "description": "Pesanan rental mobil; baca/tulis dibatasi pemilik pesanan atau admin."
+      "description": "Pesanan sewa barang/alat beserta pembagian komisi; dibatasi penyewa, mitra terkait, atau admin."
+    },
+    "/bookings/{bookingId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/BookingKtp" },
+      "description": "Sub-dokumen privat foto KTP/jaminan penyewa."
+    },
+    "/booked_slots/{slotId}": {
+      "schema": { "$ref": "#/entities/BookedSlot" },
+      "description": "Indeks slot ketersediaan bebas PII untuk kalender anti-bentrok."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Ulasan terverifikasi pasca sewa selesai."
+    },
+    "/favorites/{favoriteId}": {
+      "schema": { "$ref": "#/entities/Favorite" },
+      "description": "Barang favorit tersimpan per pengguna."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PlatformSettings" },
+      "description": "Pengaturan komisi platform marketplace."
     },
     "/driver_locations/{bookingId}": {
       "schema": { "$ref": "#/entities/DriverLocation" },
-      "description": "Posisi GPS pengemudi real-time untuk pesanan terkait."
+      "description": "Posisi GPS kurir real-time (khusus admin)."
     },
     "/whatsapp_logs/{logId}": {
       "schema": { "$ref": "#/entities/WhatsappLog" },
@@ -210,7 +336,7 @@
     },
     "/expenses/{expenseId}": {
       "schema": { "$ref": "#/entities/Expense" },
-      "description": "Catatan pengeluaran operasional armada untuk laporan keuangan admin."
+      "description": "Catatan pengeluaran operasional untuk laporan keuangan admin."
     }
   }
 }

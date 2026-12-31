@@ -37,6 +37,11 @@ export type ExpenseCategory = 'BBM' | 'Servis' | 'Asuransi' | 'Gaji Supir' | 'Pe
 export const ID_PATTERN = /^[a-zA-Z0-9_\-]+$/;
 export const BOOKING_CODE_PATTERN = /^[A-Z0-9\-]+$/;
 
+export type UserRole = 'customer' | 'partner' | 'admin';
+export type IdCardType = 'KTP' | 'SIM' | 'Paspor / Lainnya';
+export const ID_CARD_TYPES: IdCardType[] = ['KTP', 'SIM', 'Paspor / Lainnya'];
+export const DEFAULT_PLATFORM_FEE_RATE = 10;
+
 export interface Vehicle {
   id: string;
   name: string;
@@ -62,6 +67,8 @@ export interface Vehicle {
   stock?: number;
   deposit?: number;
   ownerName?: string;
+  ownerId?: string;
+  reviewCount?: number;
   features: string[];
   rating: number;
   totalTrips: number;
@@ -75,7 +82,22 @@ export interface UserProfile {
   email: string;
   phone: string;
   city: string;
-  role: 'customer' | 'admin';
+  address?: string;
+  storeName?: string;
+  role: UserRole;
+  createdAt?: Timestamp | string;
+  updatedAt?: Timestamp | string;
+}
+
+export interface PartnerStore {
+  uid: string;
+  storeName: string;
+  description: string;
+  whatsappPhone: string;
+  locationLabel: string;
+  locationLat: number;
+  locationLng: number;
+  status: 'active' | 'suspended';
   createdAt?: Timestamp | string;
   updatedAt?: Timestamp | string;
 }
@@ -84,6 +106,7 @@ export interface Booking {
   id: string;
   bookingCode: string;
   customerId: string;
+  partnerId?: string;
   customerName: string;
   customerEmail: string;
   customerPhone: string;
@@ -97,6 +120,7 @@ export interface Booking {
   startDate: string;
   endDate: string;
   days: number;
+  quantity?: number;
   withDriver: boolean;
   driverName: string;
   driverPhone: string;
@@ -104,11 +128,63 @@ export interface Booking {
   driverFee: number;
   insuranceFee: number;
   totalAmount: number;
+  platformFeeRate?: number;
+  platformFee?: number;
+  partnerPayout?: number;
+  hasIdCard?: boolean;
+  reviewSubmitted?: boolean;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
   paymentRef: string;
   status: BookingStatus;
   createdAt?: Timestamp | string;
+  updatedAt?: Timestamp | string;
+}
+
+export interface BookingKtp {
+  bookingId: string;
+  customerId: string;
+  idCardImage: string;
+  idCardType: IdCardType;
+  createdAt?: Timestamp | string;
+}
+
+export interface BookedSlot {
+  id: string;
+  vehicleId: string;
+  partnerId?: string;
+  bookingId?: string;
+  startDate: string;
+  endDate: string;
+  quantity: number;
+  type: 'booking' | 'blocked';
+  status: 'active' | 'cancelled';
+  note?: string;
+  createdBy: string;
+  createdAt?: Timestamp | string;
+}
+
+export interface Review {
+  id: string;
+  bookingId: string;
+  vehicleId: string;
+  partnerId?: string;
+  customerId: string;
+  customerName: string;
+  rating: number;
+  comment: string;
+  createdAt?: Timestamp | string;
+}
+
+export interface Favorite {
+  id: string;
+  userId: string;
+  vehicleId: string;
+  createdAt?: Timestamp | string;
+}
+
+export interface PlatformSettings {
+  platformFeeRate: number;
   updatedAt?: Timestamp | string;
 }
 
@@ -139,6 +215,7 @@ export interface WhatsappLog {
   bookingId: string;
   bookingCode: string;
   customerId: string;
+  partnerId?: string;
   recipientName: string;
   recipientPhone: string;
   messageType: WhatsappMessageType;
