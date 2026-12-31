@@ -645,14 +645,14 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
       {/* Review Modal */}
       {reviewBooking && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[9999] bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-3 pb-20 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Tulis Ulasan Penyewa"
         >
           <form
             onSubmit={handleSubmitReview}
-            className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-xl border border-slate-200 p-5 space-y-4"
+            className="bg-white w-full sm:max-w-md max-h-[82vh] sm:max-h-[88vh] overflow-y-auto rounded-2xl sm:rounded-xl border border-slate-200 p-5 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>

@@ -19,11 +19,13 @@ import {
   BookedSlot,
   Booking,
   BookingStatus,
+  CAR_CATEGORIES,
   hasCustomerAccess,
   IdCardType,
   ITEM_CATEGORIES,
   ITEM_CONDITIONS,
   ItemCondition,
+  MOTORCYCLE_CATEGORIES,
   PartnerStore,
   STATUS_LABELS,
   UserProfile,
@@ -950,23 +952,31 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
 
       {/* Add / Edit Item Modal */}
       {showItemModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div
+          className="fixed inset-0 z-[9999] bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-3 pb-20 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={editingItem ? 'Edit Barang Mitra' : 'Tambah Barang Baru'}
+        >
           <form
             onSubmit={handleSaveItem}
-            className="bg-white w-full sm:max-w-2xl rounded-t-2xl sm:rounded-xl border border-slate-200 max-h-[92vh] overflow-y-auto p-5 space-y-5"
+            className="bg-white w-full sm:max-w-2xl max-h-[82vh] sm:max-h-[88vh] rounded-2xl sm:rounded-xl border border-slate-200 flex flex-col overflow-hidden shadow-2xl"
           >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 shrink-0">
               <h3 className="font-display text-lg font-bold text-slate-900">
                 {editingItem ? 'Edit Barang Mitra' : 'Tambah Barang Baru (Langsung Tayang)'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowItemModal(false)}
-                className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg cursor-pointer"
+                aria-label="Tutup form barang"
+                className="w-9 h-9 flex items-center justify-center text-slate-500 hover:bg-slate-100 rounded-lg cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            <div className="overflow-y-auto flex-1 p-5 space-y-5">
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               <label className="sm:col-span-2 block">
@@ -990,12 +1000,21 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
                 />
               </label>
               <label className="block">
-                <span className="text-xs font-medium text-slate-700 block mb-1">Kode / SKU</span>
+                <span className="text-xs font-medium text-slate-700 block mb-1">
+                  {CAR_CATEGORIES.includes(itemCategory) || MOTORCYCLE_CATEGORIES.includes(itemCategory)
+                    ? 'Plat Nomor / Kode'
+                    : 'Kode / SKU'}
+                </span>
                 <input
                   required
                   type="text"
                   value={itemSku}
                   onChange={(e) => setItemSku(e.target.value)}
+                  placeholder={
+                    CAR_CATEGORIES.includes(itemCategory) || MOTORCYCLE_CATEGORIES.includes(itemCategory)
+                      ? 'Contoh: DB 1234 AA'
+                      : 'Contoh: MTR-001'
+                  }
                   className="w-full min-h-[40px] px-3 font-mono border border-slate-200 rounded-lg"
                 />
               </label>
@@ -1006,9 +1025,21 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
                   onChange={(e) => setItemCategory(e.target.value as VehicleCategory)}
                   className="w-full min-h-[40px] px-3 border border-slate-200 rounded-lg bg-white"
                 >
-                  {ITEM_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
+                  <optgroup label="Alat & Barang">
+                    {ITEM_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Kendaraan · Mobil">
+                    {CAR_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Kendaraan · Motor">
+                    {MOTORCYCLE_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </optgroup>
                 </select>
               </label>
               <label className="block">
@@ -1175,19 +1206,20 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
                 </p>
               )}
             </div>
+            </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-t border-slate-200 bg-white flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowItemModal(false)}
-                className="min-h-[40px] px-4 text-sm text-slate-700 border border-slate-200 rounded-lg cursor-pointer"
+                className="w-full sm:w-auto min-h-[42px] px-4 py-2 text-sm text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={savingItem}
-                className="min-h-[40px] px-5 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 inline-flex items-center gap-2 disabled:opacity-60 cursor-pointer"
+                className="w-full sm:w-auto min-h-[44px] px-5 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 inline-flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
               >
                 {savingItem && <Loader2 className="w-4 h-4 animate-spin" />}
                 {editingItem ? 'Simpan Perubahan' : 'Tayangkan Barang'}
@@ -1200,12 +1232,12 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
       {/* KTP Viewer Modal */}
       {ktpModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[9999] bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-3 pb-20 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Dokumen Jaminan Penyewa"
         >
-          <div className="bg-white w-full max-w-md rounded-xl border border-slate-200 p-5 space-y-4">
+          <div className="bg-white w-full max-w-md max-h-[82vh] sm:max-h-[88vh] overflow-y-auto rounded-2xl sm:rounded-xl border border-slate-200 p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="font-display text-base font-bold text-slate-900">

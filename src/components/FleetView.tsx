@@ -16,7 +16,9 @@ import {
 } from 'lucide-react';
 import {
   BookedSlot,
+  CAR_CATEGORIES,
   ITEM_CATEGORIES,
+  MOTORCYCLE_CATEGORIES,
   Review,
   Vehicle,
   VEHICLE_STATUS_LABELS,
@@ -144,7 +146,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
   onToggleFavorite,
   onOpenPartnerSignup,
 }) => {
-  const [categoryFilter, setCategoryFilter] = useState<VehicleCategory | 'ALL'>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<VehicleCategory | 'ALL' | 'KENDARAAN'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'popular' | 'nearest' | 'price_asc' | 'price_desc'>('popular');
   const [onlyAvailable, setOnlyAvailable] = useState(false);
@@ -248,7 +250,16 @@ export const FleetView: React.FC<FleetViewProps> = ({
     const q = searchQuery.trim().toLowerCase();
     return vehicles
       .filter((item) => {
-        if (categoryFilter !== 'ALL' && item.category !== categoryFilter) return false;
+        if (categoryFilter === 'KENDARAAN') {
+          if (
+            !CAR_CATEGORIES.includes(item.category) &&
+            !MOTORCYCLE_CATEGORIES.includes(item.category)
+          ) {
+            return false;
+          }
+        } else if (categoryFilter !== 'ALL' && item.category !== categoryFilter) {
+          return false;
+        }
         if (onlyAvailable && item.status !== 'available') return false;
         if (userLocation && radiusKm !== null) {
           const dist = distanceMap.get(item.id);
@@ -611,6 +622,17 @@ export const FleetView: React.FC<FleetViewProps> = ({
                 {cat}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setCategoryFilter('KENDARAAN')}
+              className={`min-h-[38px] px-3.5 text-xs sm:text-sm font-medium rounded-lg whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                categoryFilter === 'KENDARAAN'
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              Kendaraan
+            </button>
           </div>
 
           <label className="inline-flex items-center gap-2 text-xs sm:text-sm text-slate-700 cursor-pointer shrink-0 select-none">
