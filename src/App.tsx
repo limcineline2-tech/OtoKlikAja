@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessageCircle } from 'lucide-react';
 import {
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -79,6 +81,7 @@ function MainApp() {
   const [roleModalMode, setRoleModalMode] = useState<'login' | 'signup'>('login');
   const [roleModalInitial, setRoleModalInitial] = useState<'customer' | 'partner'>('customer');
   const intendedRoleRef = useRef<'customer' | 'partner' | null>(null);
+  const authModeRef = useRef<'login' | 'signup'>('login');
 
   const [vehicles, setVehicles] = useState<Vehicle[]>(DEFAULT_FLEET_CATALOG);
   const [vehiclesLoading, setVehiclesLoading] = useState(true);
@@ -119,9 +122,37 @@ function MainApp() {
     return () => window.removeEventListener('gmp-quota-exceeded', onQuota);
   }, []);
 
-  // Test Firestore connectivity once on boot & observe auth
+  // Test Firestore connectivity once on boot, handle redirect auth & observe auth
   useEffect(() => {
     void testConnection();
+
+    // Restore intended role if returning from signInWithRedirect
+    try {
+      const savedRole = sessionStorage.getItem('sewaklikaja_intended_role');
+      const savedMode = sessionStorage.getItem('sewaklikaja_auth_mode');
+      if (savedRole === 'customer' || savedRole === 'partner') {
+        intendedRoleRef.current = savedRole;
+        setRoleModalInitial(savedRole);
+        sessionStorage.removeItem('sewaklikaja_intended_role');
+      }
+      if (savedMode === 'login' || savedMode === 'signup') {
+        authModeRef.current = savedMode;
+        setRoleModalMode(savedMode);
+        sessionStorage.removeItem('sewaklikaja_auth_mode');
+      }
+    } catch {
+      // sessionStorage may be unavailable in restricted contexts
+    }
+
+    void getRedirectResult(auth).catch((err) => {
+      const code = (err as { code?: string })?.code;
+      if (code === 'auth/unauthorized-domain') {
+        setAuthError(`Domain aplikasi ini belum diizinkan di Firebase Authentication (${code}).`);
+      } else if (code) {
+        setAuthError(`Login Gmail gagal (${code}). Silakan coba lagi.`);
+      }
+    });
+
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
@@ -134,12 +165,19 @@ function MainApp() {
           Boolean(nextUser.emailVerified) &&
           nextUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
         const intended = intendedRoleRef.current;
+        const mode = authModeRef.current;
         if (isNextAdmin) {
           intendedRoleRef.current = null;
-          setShowRoleModal(false);
-          if (intended) setActiveView('admin');
+          if (mode === 'signup') {
+            // Keep modal open so admin clearly sees notice + button to switch to another Gmail
+            setShowRoleModal(true);
+          } else {
+            setShowRoleModal(false);
+            if (intended) setActiveView('admin');
+          }
         } else if (!profile) {
           setRoleModalMode('signup');
+          authModeRef.current = 'signup';
           if (intended) setRoleModalInitial(intended);
           setShowRoleModal(true);
         } else if (intended) {
@@ -315,28 +353,53 @@ function MainApp() {
       await signInWithPopup(auth, googleProvider);
       return true;
     } catch (err) {
-      intendedRoleRef.current = null;
       const code = (err as { code?: string })?.code;
+      intendedRoleRef.current = null;
       if (code === 'auth/popup-blocked') {
-        setAuthError('Popup login Gmail diblokir browser. Izinkan popup di pengaturan browser lalu coba lagi.');
+        setAuthError('Popup login Gmail diblokir browser. Izinkan popup atau klik "Gunakan Mode Halaman Penuh" di bawah.');
+      } else if (
+        code === 'auth/operation-not-supported-in-this-environment' ||
+        code === 'auth/web-storage-unsupported'
+      ) {
+        setAuthError('Browser ini tidak mendukung popup login. Klik "Gunakan Mode Halaman Penuh" di bawah.');
       } else if (
         code === 'auth/popup-closed-by-user' ||
         code === 'auth/cancelled-popup-request'
       ) {
-        setAuthError('Jendela login Gmail ditutup sebelum selesai. Silakan coba lagi.');
+        setAuthError('Jendela login Gmail ditutup sebelum selesai. Silakan coba lagi atau gunakan Mode Halaman Penuh.');
       } else if (code === 'auth/unauthorized-domain') {
-        setAuthError('Domain aplikasi ini belum diizinkan di Firebase Authentication.');
+        setAuthError('Domain aplikasi ini belum diizinkan di Firebase Authentication (auth/unauthorized-domain).');
       } else if (code === 'auth/network-request-failed') {
         setAuthError('Koneksi internet bermasalah. Periksa jaringan lalu coba lagi.');
       } else {
-        setAuthError('Login Gmail gagal. Silakan coba lagi.');
+        setAuthError(`Login Gmail gagal${code ? ` (${code})` : ''}. Silakan coba lagi atau gunakan Mode Halaman Penuh.`);
       }
       return false;
     }
   };
 
+  const handleSignInWithRedirect = async (selectedRole?: 'customer' | 'partner'): Promise<void> => {
+    setAuthError('');
+    if (selectedRole) {
+      intendedRoleRef.current = selectedRole;
+      try {
+        sessionStorage.setItem('sewaklikaja_intended_role', selectedRole);
+        sessionStorage.setItem('sewaklikaja_auth_mode', authModeRef.current);
+      } catch {
+        // ignore storage errors
+      }
+    }
+    try {
+      await signInWithRedirect(auth, googleProvider);
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      setAuthError(`Gagal mengalihkan ke halaman Gmail${code ? ` (${code})` : ''}.`);
+    }
+  };
+
   const handleOpenAuthModal = (mode: 'login' | 'signup', role: 'customer' | 'partner') => {
     setAuthError('');
+    authModeRef.current = mode;
     setRoleModalMode(mode);
     setRoleModalInitial(role);
     setShowRoleModal(true);
@@ -659,6 +722,7 @@ function MainApp() {
           allowClose
           authError={authError}
           onRequireSignIn={(role) => handleSignIn(role)}
+          onRedirectSignIn={(role) => handleSignInWithRedirect(role)}
           onSignOut={handleSignOut}
           onGoToExistingConsole={(role) => {
             setAuthError('');
