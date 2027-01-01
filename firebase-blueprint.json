@@ -76,11 +76,31 @@
         "locationLabel": { "type": "string", "maxLength": 200 },
         "locationLat": { "type": "number" },
         "locationLng": { "type": "number" },
-        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "status": { "type": "string", "enum": ["pending", "active", "rejected", "suspended"] },
+        "hasIdCard": { "type": "boolean" },
+        "termsAccepted": { "type": "boolean" },
+        "termsVersion": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "termsAcceptedAt": { "type": "string", "format": "date-time" },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "reviewedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "storeName", "description", "whatsappPhone", "locationLabel", "locationLat", "locationLng", "status", "createdAt", "updatedAt"]
+    },
+    "PartnerKtp": {
+      "title": "PartnerKtp",
+      "description": "Sub-dokumen privat foto KTP/identitas pemilik toko mitra (akses ketat hanya pemilik dan admin).",
+      "type": "object",
+      "properties": {
+        "partnerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "idCardType": { "type": "string", "enum": ["KTP", "SIM", "Paspor / Lainnya"] },
+        "idCardImage": { "type": "string", "maxLength": 200000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["partnerUid", "idCardType", "idCardImage", "createdAt", "updatedAt"]
     },
     "Booking": {
       "title": "Booking",
@@ -298,7 +318,11 @@
     },
     "/partners/{partnerId}": {
       "schema": { "$ref": "#/entities/PartnerStore" },
-      "description": "Profil toko mitra publik."
+      "description": "Profil toko mitra publik beserta status verifikasi dan jejak persetujuan kebijakan."
+    },
+    "/partners/{partnerId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PartnerKtp" },
+      "description": "Sub-dokumen privat foto KTP/identitas pemilik toko mitra."
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminMarker" },

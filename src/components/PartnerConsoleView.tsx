@@ -1,7 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Calendar,
   Camera,
+  CheckCircle2,
+  Clock,
+  FileText,
   ImagePlus,
   Loader2,
   MapPin,
@@ -21,6 +25,7 @@ import {
   BookingStatus,
   CAR_CATEGORIES,
   hasCustomerAccess,
+  ID_CARD_TYPES,
   IdCardType,
   ITEM_CATEGORIES,
   ITEM_CONDITIONS,
@@ -35,20 +40,23 @@ import {
   VehicleStatus,
 } from '../types';
 import { MANADO_DEFAULT_ROUTE } from '../data/fleetData';
+import { PARTNER_TERMS_VERSION } from '../data/partnerTerms';
 import {
+  formatDateTime,
   formatIDR,
   formatShortDate,
   getTodayISO,
   sanitizeId,
 } from '../utils/format';
 import { compressImageFile, MAX_IMAGE_DATA_LENGTH } from '../utils/imageUpload';
-import { buildWhatsappUrl } from '../utils/whatsapp';
+import { ADMIN_WHATSAPP_NUMBER, buildWhatsappUrl } from '../utils/whatsapp';
 import {
   adminUpdateBookingAndNotify,
   createBlockedSlot,
   deleteBookedSlot,
   fetchBookingKtp,
   removeVehicle,
+  resubmitPartnerKtp,
   setVehicleStatus,
   updatePartnerStore,
   upsertVehicle,
@@ -56,6 +64,7 @@ import {
 import { AvailabilityCalendar } from './AvailabilityCalendar';
 import { LocationMapPicker } from './LocationMapPicker';
 import { VehicleImage } from './VehicleImage';
+import { PartnerTermsModal } from './PartnerTermsModal';
 
 interface PartnerConsoleViewProps {
   userSignedIn: boolean;
@@ -164,6 +173,15 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
   );
   const [savingStore, setSavingStore] = useState(false);
 
+  // KTP Resubmit & Terms modal state
+  const [resubmitType, setResubmitType] = useState<IdCardType>('KTP');
+  const [resubmitImage, setResubmitImage] = useState('');
+  const [resubmitSizeKB, setResubmitSizeKB] = useState<number | null>(null);
+  const [uploadingResubmit, setUploadingResubmit] = useState(false);
+  const [submittingResubmit, setSubmittingResubmit] = useState(false);
+  const [resubmitError, setResubmitError] = useState('');
+  const [showTermsModal, setShowTermsModal] = useState(false);
+
   useEffect(() => {
     if (partnerStore) {
       setStoreName(partnerStore.storeName);
@@ -227,7 +245,29 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
     );
   }
 
+  const partnerStatus = partnerStore?.status || 'pending';
+  const isStoreActive = partnerStatus === 'active';
+
+  const statusBadgeText =
+    partnerStatus === 'active'
+      ? 'Terverifikasi · Aktif'
+      : partnerStatus === 'pending'
+        ? 'Menunggu Verifikasi Admin'
+        : partnerStatus === 'rejected'
+          ? 'Ditolak · Perlu Perbaikan KTP'
+          : 'Ditangguhkan';
+
   const openAddItem = () => {
+    if (!isStoreActive) {
+      setFeedback(
+        partnerStatus === 'pending'
+          ? 'Toko Anda masih menunggu verifikasi KTP oleh Admin sebelum dapat menayangkan barang.'
+          : partnerStatus === 'rejected'
+            ? 'Unggah ulang foto KTP yang jelas agar toko Anda dapat diverifikasi kembali.'
+            : 'Toko Anda sedang ditangguhkan. Hubungi Admin SewaKlikAja melalui WhatsApp.'
+      );
+      return;
+    }
     setEditingItem(null);
     setItemName('');
     setItemBrand('');
@@ -249,6 +289,10 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
   };
 
   const openEditItem = (item: Vehicle) => {
+    if (!isStoreActive) {
+      setFeedback('Toko harus berstatus Aktif & Terverifikasi untuk mengubah data barang.');
+      return;
+    }
     setEditingItem(item);
     setItemName(item.name);
     setItemBrand(item.brand);
@@ -288,6 +332,10 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
 
   const handleSaveItem = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isStoreActive) {
+      setItemFormError('Toko belum aktif atau sedang ditangguhkan oleh admin.');
+      return;
+    }
     if (!itemName.trim()) return;
     if (uploadingSlot !== null) {
       setItemFormError('Tunggu proses kompresi foto selesai.');
@@ -438,6 +486,7 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
         locationLng: storeLng,
       });
       onPartnerUpdated({
+        ...(partnerStore || {}),
         uid: partnerUid,
         storeName: storeName.trim(),
         description: storeDesc.trim(),
@@ -445,11 +494,60 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
         locationLabel: storeLabel.trim(),
         locationLat: storeLat,
         locationLng: storeLng,
-        status: partnerStore?.status || 'active',
+        status: partnerStore?.status || 'pending',
       });
       setFeedback('Profil toko Mitra berhasil diperbarui.');
     } finally {
       setSavingStore(false);
+    }
+  };
+
+  const handlePickResubmitId = async (file: File | null) => {
+    if (!file) return;
+    setResubmitError('');
+    setUploadingResubmit(true);
+    try {
+      const { dataUrl, sizeKB } = await compressImageFile(file);
+      setResubmitImage(dataUrl);
+      setResubmitSizeKB(sizeKB);
+    } catch (err) {
+      setResubmitError(err instanceof Error ? err.message : 'Gagal memproses foto identitas.');
+    } finally {
+      setUploadingResubmit(false);
+    }
+  };
+
+  const handleResubmitKtp = async () => {
+    if (!partnerStore) return;
+    if (!resubmitImage) {
+      setResubmitError('Mohon pilih foto KTP / identitas baru terlebih dahulu.');
+      return;
+    }
+    setResubmitError('');
+    setSubmittingResubmit(true);
+    try {
+      await resubmitPartnerKtp(partnerUid, {
+        idCardType: resubmitType,
+        idCardImage: resubmitImage,
+      });
+      onPartnerUpdated({
+        ...partnerStore,
+        status: 'pending',
+        hasIdCard: true,
+        rejectionReason: '',
+      });
+      setResubmitImage('');
+      setResubmitSizeKB(null);
+      setFeedback('Foto identitas baru berhasil dikirim. Menunggu verifikasi ulang oleh Admin.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal mengirim ulang foto identitas.';
+      setResubmitError(
+        msg.startsWith('{')
+          ? 'Gagal mengirim ulang dokumen. Pastikan status toko masih Ditolak dan coba lagi.'
+          : msg
+      );
+    } finally {
+      setSubmittingResubmit(false);
     }
   };
 
@@ -459,8 +557,16 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 pb-16">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-200 pb-4">
         <div>
-          <p className="text-xs font-semibold text-teal-700">
-            Console Mitra · {partnerStore?.status === 'suspended' ? 'Ditangguhkan' : 'Aktif Langsung Tayang'}
+          <p
+            className={`text-xs font-semibold ${
+              partnerStatus === 'active'
+                ? 'text-teal-700'
+                : partnerStatus === 'pending'
+                  ? 'text-amber-700'
+                  : 'text-red-700'
+            }`}
+          >
+            Console Mitra · {statusBadgeText}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
             {partnerStore?.storeName || userProfile.storeName || 'Toko Mitra'}
@@ -497,13 +603,201 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
           <button
             type="button"
             onClick={openAddItem}
-            className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 cursor-pointer"
+            disabled={!isStoreActive}
+            title={
+              isStoreActive
+                ? 'Tambah barang baru'
+                : 'Menunggu verifikasi admin sebelum dapat menambah barang'
+            }
+            className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             Tambah Barang
           </button>
         </div>
       </div>
+
+      {/* Verification Status Banners */}
+      {partnerStatus === 'pending' && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <Clock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+            <div className="space-y-1 text-xs sm:text-sm text-amber-950">
+              <p className="font-bold">Pendaftaran Toko Sedang Diverifikasi Admin</p>
+              <p className="text-amber-900 leading-relaxed">
+                Admin SewaKlikAja sedang meninjau foto KTP dan data toko Anda. Setelah disetujui, tombol <strong>Tambah Barang</strong> akan aktif dan barang Anda dapat tayang di Beranda.
+              </p>
+              {partnerStore?.termsVersion && (
+                <p className="text-[11px] text-amber-800 tabular-nums">
+                  Kebijakan disetujui: Versi {partnerStore.termsVersion}
+                  {partnerStore.termsAcceptedAt
+                    ? ` · ${formatDateTime(partnerStore.termsAcceptedAt)}`
+                    : ''}
+                </p>
+              )}
+            </div>
+          </div>
+          <a
+            href={buildWhatsappUrl(
+              ADMIN_WHATSAPP_NUMBER,
+              `Halo Admin SewaKlikAja, saya pemilik toko "${partnerStore?.storeName || userProfile.storeName || ''}" ingin menanyakan status verifikasi akun mitra.`
+            )}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 shrink-0"
+          >
+            <MessageCircle className="w-4 h-4" />
+            Hubungi Admin (WA)
+          </a>
+        </div>
+      )}
+
+      {partnerStatus === 'rejected' && (
+        <div className="bg-red-50 border border-red-200 rounded-xl p-4 sm:p-5 space-y-4">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-red-700 shrink-0 mt-0.5" />
+            <div className="space-y-1 text-xs sm:text-sm text-red-950">
+              <p className="font-bold">Verifikasi Toko Belum Disetujui</p>
+              <p className="text-red-900 leading-relaxed">
+                Alasan dari admin:{' '}
+                <strong>
+                  {partnerStore?.rejectionReason ||
+                    'Foto identitas kurang jelas atau belum sesuai. Silakan unggah ulang foto KTP asli yang terbaca jelas.'}
+                </strong>
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-white border border-red-200 rounded-xl p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <p className="font-display text-sm font-bold text-slate-900">
+                Unggah Ulang Foto Identitas Pemilik
+              </p>
+              <select
+                value={resubmitType}
+                onChange={(e) => setResubmitType(e.target.value as IdCardType)}
+                aria-label="Jenis identitas unggah ulang"
+                className="min-h-[36px] px-2.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg"
+              >
+                {ID_CARD_TYPES.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            </div>
+
+            {resubmitImage && (
+              <div className="relative rounded-lg overflow-hidden border border-slate-200 bg-slate-50 max-w-sm">
+                <img
+                  src={resubmitImage}
+                  alt={`Pratinjau ${resubmitType} baru`}
+                  className="w-full max-h-48 object-contain"
+                />
+                {resubmitSizeKB !== null && (
+                  <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-slate-900/75 text-[10px] font-medium text-white tabular-nums">
+                    {resubmitSizeKB} KB
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResubmitImage('');
+                    setResubmitSizeKB(null);
+                  }}
+                  aria-label="Hapus foto unggah ulang"
+                  className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-slate-900/75 text-white flex items-center justify-center hover:bg-red-700 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label
+                className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-800 bg-white border border-teal-700 rounded-lg hover:bg-teal-50 cursor-pointer ${
+                  uploadingResubmit ? 'opacity-60 pointer-events-none' : ''
+                }`}
+              >
+                <Camera className="w-4 h-4 shrink-0" />
+                <span>Ambil Foto</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    e.target.value = '';
+                    void handlePickResubmitId(f);
+                  }}
+                />
+              </label>
+              <label
+                className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer ${
+                  uploadingResubmit ? 'opacity-60 pointer-events-none' : ''
+                }`}
+              >
+                <Upload className="w-4 h-4 shrink-0" />
+                <span>Pilih Galeri</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    e.target.value = '';
+                    void handlePickResubmitId(f);
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                disabled={submittingResubmit || uploadingResubmit || !resubmitImage}
+                onClick={() => void handleResubmitKtp()}
+                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
+              >
+                {submittingResubmit ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4" />
+                )}
+                <span>Kirim Ulang Verifikasi</span>
+              </button>
+            </div>
+
+            {resubmitError && (
+              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                {resubmitError}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {partnerStatus === 'suspended' && (
+        <div className="bg-red-50 border border-red-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-red-700 shrink-0 mt-0.5" />
+            <div className="space-y-0.5 text-xs sm:text-sm text-red-950">
+              <p className="font-bold">Toko Anda Sedang Ditangguhkan</p>
+              <p className="text-red-900">
+                Penayangan barang baru sementara dibatasi. Hubungi Admin SewaKlikAja melalui WhatsApp untuk informasi dan pemulihan akun.
+              </p>
+            </div>
+          </div>
+          <a
+            href={buildWhatsappUrl(
+              ADMIN_WHATSAPP_NUMBER,
+              `Halo Admin SewaKlikAja, saya pemilik toko "${partnerStore?.storeName || userProfile.storeName || ''}" ingin menanyakan penangguhan akun mitra.`
+            )}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 shrink-0"
+          >
+            <MessageCircle className="w-4 h-4" />
+            Hubungi Admin (WA)
+          </a>
+        </div>
+      )}
 
       {feedback && (
         <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-teal-900 bg-teal-50 border border-teal-200 rounded-lg">
@@ -547,15 +841,18 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
                 Belum ada barang di toko Anda
               </p>
               <p className="text-sm text-slate-600">
-                Tambahkan alat atau barang pertama Anda — barang akan langsung tampil di Beranda SewaKlikAja.
+                {isStoreActive
+                  ? 'Tambahkan alat atau barang pertama Anda — barang akan langsung tampil di Beranda SewaKlikAja.'
+                  : 'Setelah akun toko Anda diverifikasi oleh Admin SewaKlikAja, Anda dapat mulai menambahkan barang di sini.'}
               </p>
               <button
                 type="button"
                 onClick={openAddItem}
-                className="min-h-[42px] inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 cursor-pointer"
+                disabled={!isStoreActive}
+                className="min-h-[42px] inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                Tambah Barang Pertama
+                {isStoreActive ? 'Tambah Barang Pertama' : 'Menunggu Verifikasi Admin'}
               </button>
             </div>
           ) : (
@@ -947,6 +1244,31 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
               Simpan Profil Toko
             </button>
           </form>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-5 max-w-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <h3 className="font-display text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-teal-700" />
+                Syarat &amp; Kebijakan Mitra
+              </h3>
+              <p className="text-xs text-slate-600 tabular-nums">
+                {partnerStore?.termsVersion
+                  ? `Disetujui: Versi ${partnerStore.termsVersion}${
+                      partnerStore.termsAcceptedAt
+                        ? ` · ${formatDateTime(partnerStore.termsAcceptedAt)}`
+                        : ''
+                    }`
+                  : `Berlaku Versi ${PARTNER_TERMS_VERSION} (ketentuan komisi, legalitas STNK, larangan barang ilegal, sengketa, dan sanksi)`}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowTermsModal(true)}
+              className="min-h-[40px] px-4 py-2 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Baca Syarat &amp; Kebijakan
+            </button>
+          </div>
         </div>
       )}
 
@@ -1271,6 +1593,13 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {showTermsModal && (
+        <PartnerTermsModal
+          platformFeeRate={platformFeeRate}
+          onClose={() => setShowTermsModal(false)}
+        />
       )}
     </div>
   );

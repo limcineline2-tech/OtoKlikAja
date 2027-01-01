@@ -46,6 +46,12 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/partners/$(request.auth.uid));
     }
 
+    function isActivePartner() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/partners/$(request.auth.uid))
+        && get(/databases/$(database)/documents/partners/$(request.auth.uid)).data.status == 'active';
+    }
+
     function isNonEmptyString(val, minLen, maxLen) {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
@@ -122,7 +128,22 @@ service cloud.firestore {
         && isOptionalString(data.locationLabel, 200)
         && data.locationLat is number && data.locationLat >= -90 && data.locationLat <= 90
         && data.locationLng is number && data.locationLng >= -180 && data.locationLng <= 180
-        && data.status in ['active', 'suspended']
+        && data.status in ['pending', 'active', 'rejected', 'suspended']
+        && (!('hasIdCard' in data) || data.hasIdCard is bool)
+        && (!('termsAccepted' in data) || data.termsAccepted is bool)
+        && (!('termsVersion' in data) || isNonEmptyString(data.termsVersion, 1, 40))
+        && (!('termsAcceptedAt' in data) || data.termsAcceptedAt is timestamp)
+        && (!('rejectionReason' in data) || isOptionalString(data.rejectionReason, 300))
+        && (!('reviewedAt' in data) || data.reviewedAt is timestamp)
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && isValidId(data.reviewedBy)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPartnerKtp(data) {
+      return data.partnerUid is string && isValidId(data.partnerUid)
+        && data.idCardType in ['KTP', 'SIM', 'Paspor / Lainnya']
+        && isNonEmptyString(data.idCardImage, 20, 200000)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -273,7 +294,7 @@ service cloud.firestore {
       allow create: if isValidId(vehicleId)
         && (
           isAdmin() ||
-          (isPartner() && 'ownerId' in incoming() && incoming().ownerId == request.auth.uid && incoming().status == 'available')
+          (isActivePartner() && 'ownerId' in incoming() && incoming().ownerId == request.auth.uid && incoming().status == 'available')
         )
         && incoming().keys().hasAll([
           'id', 'name', 'brand', 'category', 'city', 'transmission',
@@ -312,7 +333,7 @@ service cloud.firestore {
             ])
           ) ||
           (
-            isPartner()
+            isActivePartner()
             && 'ownerId' in existing()
             && existing().ownerId == request.auth.uid
             && incoming().ownerId == existing().ownerId
@@ -374,33 +395,105 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------
-    // 3. Partner Stores (Public Read, Owner or Admin Write)
+    // 3. Partner Stores (Public Read, Pending Verification & Private KTP)
     // ---------------------------------------------------------
     match /partners/{partnerId} {
       allow get: if isValidId(partnerId);
       allow list: if true;
 
       allow create: if isValidId(partnerId)
-        && (isOwner(partnerId) || isAdmin())
-        && incoming().keys().hasAll(['uid', 'storeName', 'description', 'whatsappPhone', 'locationLabel', 'locationLat', 'locationLng', 'status', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['uid', 'storeName', 'description', 'whatsappPhone', 'locationLabel', 'locationLat', 'locationLng', 'status', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasAll([
+          'uid', 'storeName', 'description', 'whatsappPhone', 'locationLabel',
+          'locationLat', 'locationLng', 'status', 'hasIdCard',
+          'termsAccepted', 'termsVersion', 'termsAcceptedAt', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'uid', 'storeName', 'description', 'whatsappPhone', 'locationLabel',
+          'locationLat', 'locationLng', 'status', 'hasIdCard',
+          'termsAccepted', 'termsVersion', 'termsAcceptedAt',
+          'rejectionReason', 'reviewedAt', 'reviewedBy', 'createdAt', 'updatedAt'
+        ])
         && isValidPartnerStore(incoming())
         && incoming().uid == partnerId
-        && incoming().status == 'active'
+        && incoming().termsAccepted == true
+        && incoming().termsAcceptedAt == request.time
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(partnerId)
+            && incoming().status == 'pending'
+            && incoming().hasIdCard == true
+            && !('rejectionReason' in incoming())
+            && !('reviewedAt' in incoming())
+            && !('reviewedBy' in incoming())
+            && existsAfter(/databases/$(database)/documents/partners/$(partnerId)/private/ktp)
+          )
+        );
 
       allow update: if isValidId(partnerId)
         && isValidPartnerStore(incoming())
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
+        && (!('termsAccepted' in existing()) || incoming().termsAccepted == existing().termsAccepted)
+        && (!('termsVersion' in existing()) || incoming().termsVersion == existing().termsVersion)
+        && (!('termsAcceptedAt' in existing()) || incoming().termsAcceptedAt == existing().termsAcceptedAt)
         && incoming().updatedAt == request.time
         && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['storeName', 'description', 'whatsappPhone', 'locationLabel', 'locationLat', 'locationLng', 'status', 'updatedAt'])) ||
-          (isOwner(partnerId) && incoming().status == existing().status && incoming().diff(existing()).affectedKeys().hasOnly(['storeName', 'description', 'whatsappPhone', 'locationLabel', 'locationLat', 'locationLng', 'updatedAt']))
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'storeName', 'description', 'whatsappPhone', 'locationLabel', 'locationLat', 'locationLng',
+            'status', 'rejectionReason', 'reviewedAt', 'reviewedBy', 'updatedAt'
+          ])) ||
+          (isOwner(partnerId) && incoming().status == existing().status && incoming().diff(existing()).affectedKeys().hasOnly([
+            'storeName', 'description', 'whatsappPhone', 'locationLabel', 'locationLat', 'locationLng', 'updatedAt'
+          ])) ||
+          (
+            isOwner(partnerId)
+            && existing().status == 'rejected'
+            && incoming().status == 'pending'
+            && incoming().hasIdCard == true
+            && incoming().rejectionReason == ''
+            && existsAfter(/databases/$(database)/documents/partners/$(partnerId)/private/ktp)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'hasIdCard', 'rejectionReason', 'updatedAt'
+            ])
+          )
         );
 
       allow delete: if isAdmin() && isValidId(partnerId);
+
+      // Private Partner Owner KTP / Identity Document (Strictly Isolated)
+      match /private/{docId} {
+        allow get: if isValidId(partnerId) && isVerifiedUser() && docId == 'ktp' && (
+          isOwner(partnerId) || isAdmin()
+        );
+        allow list: if isAdmin();
+
+        allow create: if isValidId(partnerId)
+          && docId == 'ktp'
+          && isOwner(partnerId)
+          && incoming().keys().hasAll(['partnerUid', 'idCardType', 'idCardImage', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['partnerUid', 'idCardType', 'idCardImage', 'createdAt', 'updatedAt'])
+          && isValidPartnerKtp(incoming())
+          && incoming().partnerUid == partnerId
+          && existsAfter(/databases/$(database)/documents/partners/$(partnerId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(partnerId)
+          && docId == 'ktp'
+          && isOwner(partnerId)
+          && isValidPartnerKtp(incoming())
+          && incoming().partnerUid == existing().partnerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/partners/$(partnerId)).data.status == 'rejected'
+          && getAfter(/databases/$(database)/documents/partners/$(partnerId)).data.status == 'pending'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['idCardType', 'idCardImage', 'updatedAt']);
+
+        allow delete: if isAdmin() && isValidId(partnerId);
+      }
     }
 
     // ---------------------------------------------------------

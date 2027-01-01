@@ -60,6 +60,7 @@ import { TrackingView } from './components/TrackingView';
 import { OrdersView } from './components/OrdersView';
 import { PartnerConsoleView } from './components/PartnerConsoleView';
 import { AdminView } from './components/AdminView';
+import { PartnerTermsModal } from './components/PartnerTermsModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import {
@@ -79,6 +80,7 @@ function MainApp() {
   const [authError, setAuthError] = useState('');
 
   const [showRoleModal, setShowRoleModal] = useState(false);
+  const [showFooterTerms, setShowFooterTerms] = useState(false);
   const [roleModalMode, setRoleModalMode] = useState<'login' | 'signup'>('login');
   const [roleModalInitial, setRoleModalInitial] = useState<'customer' | 'partner'>('customer');
   const intendedRoleRef = useRef<'customer' | 'partner' | null>(null);
@@ -517,7 +519,7 @@ function MainApp() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const anyModalOpen = Boolean(bookingVehicle || detailVehicle || showRoleModal);
+  const anyModalOpen = Boolean(bookingVehicle || detailVehicle || showRoleModal || showFooterTerms);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
@@ -712,7 +714,16 @@ function MainApp() {
                 <span className="text-teal-700">Aja</span>
               </span>
             </div>
-            <p>© {new Date().getFullYear()} SewaKlikAja · Manado &amp; Sekitarnya</p>
+            <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4">
+              <button
+                type="button"
+                onClick={() => setShowFooterTerms(true)}
+                className="text-xs font-medium text-teal-700 hover:underline cursor-pointer"
+              >
+                Syarat &amp; Kebijakan Mitra
+              </button>
+              <p>© {new Date().getFullYear()} SewaKlikAja · Manado &amp; Sekitarnya</p>
+            </div>
           </div>
         </footer>
       </div>
@@ -800,6 +811,7 @@ function MainApp() {
           initialRole={roleModalInitial}
           allowClose
           authError={authError}
+          platformFeeRate={platformFeeRate}
           onRequireSignIn={(role) => handleSignIn(role)}
           onRedirectSignIn={(role) => handleSignInWithRedirect(role)}
           onSignOut={handleSignOut}
@@ -829,6 +841,13 @@ function MainApp() {
             setAuthError('');
             setShowRoleModal(false);
           }}
+        />
+      )}
+
+      {showFooterTerms && (
+        <PartnerTermsModal
+          platformFeeRate={platformFeeRate}
+          onClose={() => setShowFooterTerms(false)}
         />
       )}
     </div>

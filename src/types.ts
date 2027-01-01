@@ -95,6 +95,8 @@ export function hasCustomerAccess(profile: UserProfile | null | undefined): bool
   return Boolean(profile && (profile.role === 'customer' || profile.isCustomer === true));
 }
 
+export type PartnerStoreStatus = 'pending' | 'active' | 'rejected' | 'suspended';
+
 export interface PartnerStore {
   uid: string;
   storeName: string;
@@ -103,7 +105,22 @@ export interface PartnerStore {
   locationLabel: string;
   locationLat: number;
   locationLng: number;
-  status: 'active' | 'suspended';
+  status: PartnerStoreStatus;
+  hasIdCard?: boolean;
+  termsAccepted?: boolean;
+  termsVersion?: string;
+  termsAcceptedAt?: Timestamp | string;
+  rejectionReason?: string;
+  reviewedAt?: Timestamp | string;
+  reviewedBy?: string;
+  createdAt?: Timestamp | string;
+  updatedAt?: Timestamp | string;
+}
+
+export interface PartnerKtp {
+  partnerUid: string;
+  idCardType: IdCardType;
+  idCardImage: string;
   createdAt?: Timestamp | string;
   updatedAt?: Timestamp | string;
 }

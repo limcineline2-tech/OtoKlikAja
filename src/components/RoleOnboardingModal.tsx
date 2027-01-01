@@ -2,25 +2,38 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  Camera,
   CheckCircle2,
+  FileText,
   Loader2,
   LogIn,
   LogOut,
+  ShieldCheck,
   ShoppingBag,
   Store,
+  Upload,
   UserPlus,
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { MANADO_DEFAULT_ROUTE } from '../data/fleetData';
-import { hasCustomerAccess, PartnerStore, UserProfile } from '../types';
+import { PARTNER_TERMS_VERSION } from '../data/partnerTerms';
+import {
+  hasCustomerAccess,
+  ID_CARD_TYPES,
+  IdCardType,
+  PartnerStore,
+  UserProfile,
+} from '../types';
 import {
   activateCustomerRole,
   registerCustomerProfile,
   registerPartnerStore,
 } from '../services/firestoreService';
+import { compressImageFile } from '../utils/imageUpload';
 import { LocationMapPicker } from './LocationMapPicker';
 import { GoogleGlyph } from './GoogleGlyph';
+import { PartnerTermsModal } from './PartnerTermsModal';
 
 interface RoleOnboardingModalProps {
   user: User | null;
@@ -29,6 +42,7 @@ interface RoleOnboardingModalProps {
   initialRole: 'customer' | 'partner';
   allowClose: boolean;
   authError?: string;
+  platformFeeRate?: number;
   onRequireSignIn: (selectedRole: 'customer' | 'partner') => Promise<boolean>;
   onRedirectSignIn?: (selectedRole: 'customer' | 'partner') => Promise<void>;
   onSignOut: () => Promise<void>;
@@ -44,6 +58,7 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
   initialRole,
   allowClose,
   authError,
+  platformFeeRate = 10,
   onRequireSignIn,
   onRedirectSignIn,
   onSignOut,
@@ -62,6 +77,13 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
   const [locationLabel, setLocationLabel] = useState(MANADO_DEFAULT_ROUTE.pickup.label);
   const [locationLat, setLocationLat] = useState(MANADO_DEFAULT_ROUTE.pickup.lat);
   const [locationLng, setLocationLng] = useState(MANADO_DEFAULT_ROUTE.pickup.lng);
+
+  const [idCardType, setIdCardType] = useState<IdCardType>('KTP');
+  const [idCardImage, setIdCardImage] = useState('');
+  const [idCardSizeKB, setIdCardSizeKB] = useState<number | null>(null);
+  const [uploadingId, setUploadingId] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [showTermsModal, setShowTermsModal] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
@@ -146,6 +168,23 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
     }
   };
 
+  const handlePickIdCard = async (file: File | null) => {
+    if (!file) return;
+    setErrorMsg('');
+    setUploadingId(true);
+    try {
+      const { dataUrl, sizeKB } = await compressImageFile(file);
+      setIdCardImage(dataUrl);
+      setIdCardSizeKB(sizeKB);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Gagal memproses foto identitas.'
+      );
+    } finally {
+      setUploadingId(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
@@ -163,6 +202,25 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
     if (phone.replace(/\D/g, '').length < 9) {
       setErrorMsg('Mohon masukkan nomor WhatsApp aktif (minimal 9 digit).');
       return;
+    }
+
+    if (selectedRole === 'partner') {
+      if (storeName.trim().length < 2) {
+        setErrorMsg('Mohon isi nama toko / usaha sewa Anda (minimal 2 karakter).');
+        return;
+      }
+      if (uploadingId) {
+        setErrorMsg('Mohon tunggu proses kompresi foto identitas selesai.');
+        return;
+      }
+      if (!idCardImage) {
+        setErrorMsg('Mohon unggah foto KTP / identitas pemilik untuk verifikasi admin.');
+        return;
+      }
+      if (!termsAccepted) {
+        setErrorMsg('Anda wajib membaca dan menyetujui Syarat & Kebijakan Mitra terlebih dahulu.');
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -184,11 +242,6 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
           onCompleted(profile);
         }
       } else {
-        if (storeName.trim().length < 2) {
-          setErrorMsg('Mohon isi nama toko / usaha sewa Anda (minimal 2 karakter).');
-          setSubmitting(false);
-          return;
-        }
         const { profile, partner } = await registerPartnerStore(user, {
           displayName: displayName.trim() || user.displayName || storeName.trim(),
           storeName,
@@ -200,6 +253,10 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
             locationLabel.trim() || `${locationLat.toFixed(5)}, ${locationLng.toFixed(5)}`,
           locationLat,
           locationLng,
+          idCardType,
+          idCardImage,
+          termsAccepted,
+          termsVersion: PARTNER_TERMS_VERSION,
         });
         onCompleted(profile, partner);
       }
@@ -644,13 +701,143 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
                       }}
                       onChangeLabel={setLocationLabel}
                     />
+
+                    {/* Partner KTP / Identity Verification Upload */}
+                    <div className="sm:col-span-2 pt-3 border-t border-slate-200 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-display text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                            <ShieldCheck className="w-4 h-4 text-teal-700 shrink-0" />
+                            <span>Verifikasi Identitas Pemilik (Wajib)</span>
+                          </p>
+                          <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                            Foto KTP disimpan aman dan privat — hanya dapat dilihat Anda dan Admin SewaKlikAja untuk verifikasi toko.
+                          </p>
+                        </div>
+                        <select
+                          value={idCardType}
+                          onChange={(e) => setIdCardType(e.target.value as IdCardType)}
+                          aria-label="Jenis identitas pemilik"
+                          className="min-h-[36px] px-2.5 text-xs font-medium bg-white border border-slate-200 rounded-lg shrink-0"
+                        >
+                          {ID_CARD_TYPES.map((t) => (
+                            <option key={t} value={t}>{t}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-3">
+                        {idCardImage ? (
+                          <div className="space-y-2">
+                            <div className="relative rounded-lg overflow-hidden border border-slate-200 bg-white">
+                              <img
+                                src={idCardImage}
+                                alt={`Pratinjau ${idCardType} pemilik`}
+                                className="w-full max-h-48 object-contain bg-slate-50"
+                              />
+                              {idCardSizeKB !== null && (
+                                <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-slate-900/75 text-[10px] font-medium text-white tabular-nums">
+                                  {idCardSizeKB} KB
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIdCardImage('');
+                                  setIdCardSizeKB(null);
+                                }}
+                                aria-label="Hapus foto identitas"
+                                className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-slate-900/75 text-white flex items-center justify-center hover:bg-red-700 cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <p className="text-[11px] font-medium text-teal-800 flex items-center gap-1">
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                              Foto {idCardType} siap dikirim bersama pendaftaran.
+                            </p>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-slate-600 text-center py-3">
+                            {uploadingId
+                              ? 'Mengompres foto identitas...'
+                              : `Ambil foto atau pilih dari galeri untuk ${idCardType} asli pemilik usaha.`}
+                          </p>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <label
+                            className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-teal-800 bg-white border border-teal-700 rounded-lg hover:bg-teal-50 cursor-pointer ${
+                              uploadingId ? 'opacity-60 pointer-events-none' : ''
+                            }`}
+                          >
+                            <Camera className="w-4 h-4 shrink-0" />
+                            <span>Ambil Foto</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              capture="environment"
+                              className="sr-only"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0] || null;
+                                e.target.value = '';
+                                void handlePickIdCard(f);
+                              }}
+                            />
+                          </label>
+                          <label
+                            className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer ${
+                              uploadingId ? 'opacity-60 pointer-events-none' : ''
+                            }`}
+                          >
+                            <Upload className="w-4 h-4 shrink-0" />
+                            <span>Pilih Galeri</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="sr-only"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0] || null;
+                                e.target.value = '';
+                                void handlePickIdCard(f);
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Mandatory Partner Terms Checkbox + Modal Trigger */}
+                    <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+                      <label className="flex items-start gap-2.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={termsAccepted}
+                          onChange={(e) => setTermsAccepted(e.target.checked)}
+                          className="mt-0.5 w-4 h-4 accent-teal-700 rounded border-slate-300 shrink-0"
+                        />
+                        <span className="text-xs text-slate-700 leading-relaxed">
+                          Saya telah membaca dan menyetujui{' '}
+                          <strong className="text-slate-900">Syarat &amp; Kebijakan Mitra SewaKlikAja</strong>{' '}
+                          <span className="text-slate-500">(Versi {PARTNER_TERMS_VERSION})</span>, termasuk ketentuan komisi, legalitas &amp; STNK kendaraan, larangan barang ilegal, sengketa, dan sanksi penangguhan.
+                        </span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowTermsModal(true)}
+                        className="ml-6 inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:underline cursor-pointer"
+                      >
+                        <FileText className="w-3.5 h-3.5 shrink-0" />
+                        <span>Baca Selengkapnya</span>
+                      </button>
+                    </div>
                   </>
                 )}
               </div>
 
               {selectedRole === 'partner' && (
-                <p className="text-xs text-teal-800 bg-teal-50 border border-teal-200 rounded-lg px-3.5 py-2.5">
-                  Mitra yang mendaftar langsung aktif tanpa menunggu persetujuan — barang yang Anda tambahkan akan langsung tayang di Beranda SewaKlikAja.
+                <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3.5 py-2.5 leading-relaxed">
+                  Setelah dikirim, pendaftaran &amp; foto {idCardType} Anda akan diverifikasi oleh Admin SewaKlikAja terlebih dahulu sebelum toko dapat menayangkan barang. Waktu dan versi persetujuan kebijakan dicatat sebagai bukti resmi.
                 </p>
               )}
 
@@ -700,7 +887,7 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
                 {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>
                   {selectedRole === 'partner'
-                    ? 'Aktifkan Toko Mitra'
+                    ? 'Kirim Pendaftaran Mitra'
                     : canActivateCustomerOnPartnerAccount
                       ? 'Aktifkan Akun Penyewa'
                       : 'Simpan Profil Penyewa'}
@@ -710,6 +897,16 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
           </div>
         )}
       </div>
+
+      {showTermsModal && (
+        <PartnerTermsModal
+          platformFeeRate={platformFeeRate}
+          showAcceptButton
+          alreadyAccepted={termsAccepted}
+          onAccept={() => setTermsAccepted(true)}
+          onClose={() => setShowTermsModal(false)}
+        />
+      )}
     </div>
   );
 };

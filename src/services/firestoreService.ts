@@ -37,7 +37,9 @@ import {
   Expense,
   Favorite,
   IdCardType,
+  PartnerKtp,
   PartnerStore,
+  PartnerStoreStatus,
   PaymentMethod,
   PlatformSettings,
   Review,
@@ -47,6 +49,7 @@ import {
   WhatsappLog,
   WhatsappMessageType,
 } from '../types';
+import { PARTNER_TERMS_VERSION } from '../data/partnerTerms';
 import { calculateCommission } from '../utils/availability';
 import { generateBookingCode, sanitizeId } from '../utils/format';
 import { buildWhatsappMessage } from '../utils/whatsapp';
@@ -172,15 +175,26 @@ export async function registerPartnerStore(
     locationLabel: string;
     locationLat: number;
     locationLng: number;
+    idCardType: IdCardType;
+    idCardImage: string;
+    termsAccepted: boolean;
+    termsVersion?: string;
   }
 ): Promise<{ profile: UserProfile; partner: PartnerStore }> {
   if (!user.email) throw new Error('Email akun Google diperlukan.');
+  if (!data.termsAccepted) {
+    throw new Error('Anda wajib menyetujui Syarat & Kebijakan Mitra terlebih dahulu.');
+  }
+  if (!data.idCardImage || !data.idCardImage.startsWith('data:image/')) {
+    throw new Error('Foto KTP / identitas pemilik wajib diunggah untuk verifikasi admin.');
+  }
   const uid = sanitizeId(user.uid);
   const isAdminEmail =
     user.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
   const cleanStoreName = data.storeName.trim().slice(0, 80);
   const cleanPhone = data.whatsappPhone.trim().slice(0, 24);
   const cleanLabel = data.locationLabel.trim().slice(0, 200);
+  const termsVersion = (data.termsVersion || PARTNER_TERMS_VERSION).slice(0, 40);
 
   const profile: Omit<UserProfile, 'createdAt' | 'updatedAt'> = {
     uid,
@@ -202,7 +216,10 @@ export async function registerPartnerStore(
     locationLabel: cleanLabel,
     locationLat: Number(data.locationLat.toFixed(6)),
     locationLng: Number(data.locationLng.toFixed(6)),
-    status: 'active',
+    status: 'pending',
+    hasIdCard: true,
+    termsAccepted: true,
+    termsVersion,
   };
 
   try {
@@ -214,13 +231,84 @@ export async function registerPartnerStore(
     });
     batch.set(doc(db, 'partners', uid), {
       ...partner,
+      termsAcceptedAt: serverTimestamp(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'partners', uid, 'private', 'ktp'), {
+      partnerUid: uid,
+      idCardType: data.idCardType,
+      idCardImage: data.idCardImage.slice(0, 200000),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
     await batch.commit();
-    return { profile, partner };
+    return {
+      profile,
+      partner: {
+        ...partner,
+        termsAcceptedAt: new Date().toISOString(),
+      },
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `partners/${uid}`);
+  }
+}
+
+export async function resubmitPartnerKtp(
+  partnerUid: string,
+  data: { idCardType: IdCardType; idCardImage: string }
+): Promise<void> {
+  if (!data.idCardImage || !data.idCardImage.startsWith('data:image/')) {
+    throw new Error('Mohon pilih foto KTP / identitas baru.');
+  }
+  const safeUid = sanitizeId(partnerUid);
+  const ktpRef = doc(db, 'partners', safeUid, 'private', 'ktp');
+  try {
+    const existingSnap = await getDoc(ktpRef).catch(() => null);
+    const batch = writeBatch(db);
+    if (existingSnap && existingSnap.exists()) {
+      batch.update(ktpRef, {
+        idCardType: data.idCardType,
+        idCardImage: data.idCardImage.slice(0, 200000),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(ktpRef, {
+        partnerUid: safeUid,
+        idCardType: data.idCardType,
+        idCardImage: data.idCardImage.slice(0, 200000),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    batch.update(doc(db, 'partners', safeUid), {
+      status: 'pending',
+      hasIdCard: true,
+      rejectionReason: '',
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `partners/${safeUid}/private/ktp`);
+  }
+}
+
+export async function fetchPartnerKtp(
+  partnerUid: string
+): Promise<Pick<PartnerKtp, 'idCardImage' | 'idCardType'> | null> {
+  const safeUid = sanitizeId(partnerUid);
+  try {
+    const snap = await getDoc(doc(db, 'partners', safeUid, 'private', 'ktp'));
+    if (!snap.exists()) return null;
+    const data = snap.data() as Partial<PartnerKtp>;
+    if (!data.idCardImage) return null;
+    return {
+      idCardImage: data.idCardImage,
+      idCardType: data.idCardType || 'KTP',
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `partners/${safeUid}/private/ktp`);
   }
 }
 
@@ -298,12 +386,20 @@ export async function fetchPublicPartners(): Promise<PartnerStore[]> {
 
 export async function adminSetPartnerStatus(
   partnerUid: string,
-  status: 'active' | 'suspended'
+  status: PartnerStoreStatus,
+  options?: { rejectionReason?: string; adminUid?: string | null }
 ): Promise<void> {
   const safeUid = sanitizeId(partnerUid);
+  const reviewerUid = options?.adminUid || auth.currentUser?.uid || '';
   try {
     await updateDoc(doc(db, 'partners', safeUid), {
       status,
+      rejectionReason:
+        status === 'rejected'
+          ? (options?.rejectionReason || '').trim().slice(0, 300)
+          : '',
+      reviewedAt: serverTimestamp(),
+      ...(reviewerUid ? { reviewedBy: sanitizeId(reviewerUid) } : {}),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

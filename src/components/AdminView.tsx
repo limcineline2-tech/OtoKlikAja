@@ -10,9 +10,12 @@ import {
 } from 'recharts';
 import {
   Camera,
+  CheckCircle2,
+  Clock,
   Database,
   Download,
   ExternalLink,
+  Eye,
   ImagePlus,
   Loader2,
   MapPin,
@@ -24,6 +27,7 @@ import {
   Trash2,
   Upload,
   X,
+  XCircle,
 } from 'lucide-react';
 import { VehicleImage } from './VehicleImage';
 import { LocationMapPicker } from './LocationMapPicker';
@@ -39,6 +43,7 @@ import {
   ItemCondition,
   MOTORCYCLE_CATEGORIES,
   PartnerStore,
+  PartnerStoreStatus,
   PAYMENT_METHOD_LABELS,
   PaymentMethod,
   STATUS_LABELS,
@@ -69,6 +74,7 @@ import {
   adminUpdatePlatformFeeRate,
   deleteExpense,
   fetchBookingKtp,
+  fetchPartnerKtp,
   removeVehicle,
   seedInitialFleetAndExpenses,
   setVehicleStatus,
@@ -160,6 +166,39 @@ export const AdminView: React.FC<AdminViewProps> = ({
     type?: IdCardType;
     error?: string;
   } | null>(null);
+
+  // Partner verification queue state
+  const [partnerStatusFilter, setPartnerStatusFilter] = useState<'ALL' | PartnerStoreStatus>('ALL');
+  const [partnerKtpModal, setPartnerKtpModal] = useState<{
+    storeName: string;
+    whatsappPhone: string;
+    loading: boolean;
+    image?: string;
+    type?: IdCardType;
+    error?: string;
+  } | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<PartnerStore | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejectBusy, setRejectBusy] = useState(false);
+
+  const pendingPartnersCount = useMemo(
+    () => partners.filter((p) => p.status === 'pending').length,
+    [partners]
+  );
+
+  const filteredPartners = useMemo(() => {
+    const base =
+      partnerStatusFilter === 'ALL'
+        ? partners
+        : partners.filter((p) => p.status === partnerStatusFilter);
+    const order: Record<PartnerStoreStatus, number> = {
+      pending: 0,
+      rejected: 1,
+      active: 2,
+      suspended: 3,
+    };
+    return [...base].sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
+  }, [partners, partnerStatusFilter]);
 
   // Add item modal state
   const [showItemModal, setShowItemModal] = useState(false);
@@ -527,6 +566,61 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   };
 
+  const handleViewPartnerKtp = async (p: PartnerStore) => {
+    setPartnerKtpModal({
+      storeName: p.storeName,
+      whatsappPhone: p.whatsappPhone,
+      loading: true,
+    });
+    try {
+      const res = await fetchPartnerKtp(p.uid);
+      if (!res) {
+        setPartnerKtpModal({
+          storeName: p.storeName,
+          whatsappPhone: p.whatsappPhone,
+          loading: false,
+          error: 'Mitra ini belum mengunggah foto KTP (mungkin akun mitra lama sebelum kewajiban verifikasi).',
+        });
+      } else {
+        setPartnerKtpModal({
+          storeName: p.storeName,
+          whatsappPhone: p.whatsappPhone,
+          loading: false,
+          image: res.idCardImage,
+          type: res.idCardType,
+        });
+      }
+    } catch {
+      setPartnerKtpModal({
+        storeName: p.storeName,
+        whatsappPhone: p.whatsappPhone,
+        loading: false,
+        error: 'Gagal memuat foto KTP mitra. Periksa izin akun admin.',
+      });
+    }
+  };
+
+  const handleConfirmRejectPartner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rejectTarget) return;
+    const cleanReason =
+      rejectReason.trim() ||
+      'Foto identitas kurang jelas atau belum sesuai. Mohon unggah ulang foto KTP yang terbaca jelas.';
+    setRejectBusy(true);
+    try {
+      await adminSetPartnerStatus(rejectTarget.uid, 'rejected', {
+        rejectionReason: cleanReason,
+        adminUid,
+      });
+      await onRefreshPartners();
+      setFeedback(`Pendaftaran ${rejectTarget.storeName} ditolak dengan alasan tercatat.`);
+      setRejectTarget(null);
+      setRejectReason('');
+    } finally {
+      setRejectBusy(false);
+    }
+  };
+
   const handleSaveFeeRate = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = Number(feeInput);
@@ -643,7 +737,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
           [
             { id: 'items', label: `Barang & Alat (${vehicles.length})` },
             { id: 'bookings', label: `Pesanan (${bookings.length})` },
-            { id: 'partners', label: `Mitra (${partners.length})` },
+            {
+              id: 'partners',
+              label:
+                pendingPartnersCount > 0
+                  ? `Mitra (${partners.length} · ${pendingPartnersCount} menunggu)`
+                  : `Mitra (${partners.length})`,
+            },
             { id: 'whatsapp', label: `WhatsApp (${whatsappLogs.length})` },
             { id: 'finance', label: 'Laporan Keuangan' },
           ] as const
@@ -1058,84 +1158,185 @@ export const AdminView: React.FC<AdminViewProps> = ({
         </div>
       )}
 
-      {/* TAB 2B: Partners Directory */}
+      {/* TAB 2B: Partners Verification & Directory */}
       {tab === 'partners' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          {partners.length === 0 ? (
-            <div className="p-10 text-center text-sm text-slate-600">
-              Belum ada toko Mitra yang terdaftar.
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {partners.map((p) => {
-                const itemCount = vehicles.filter((v) => v.ownerId === p.uid).length;
-                return (
-                  <div
-                    key={p.uid}
-                    className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                  >
-                    <div className="space-y-1 min-w-0">
-                      <p className="text-base font-bold text-slate-900">
-                        {p.storeName}{' '}
-                        <span
-                          className={`text-xs font-semibold ml-1 ${
-                            p.status === 'active' ? 'text-teal-700' : 'text-red-700'
-                          }`}
+        <div className="space-y-4">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            {(
+              [
+                { id: 'ALL', label: `Semua (${partners.length})` },
+                { id: 'pending', label: `Menunggu (${partners.filter((p) => p.status === 'pending').length})` },
+                { id: 'active', label: `Aktif (${partners.filter((p) => p.status === 'active').length})` },
+                { id: 'rejected', label: `Ditolak (${partners.filter((p) => p.status === 'rejected').length})` },
+                { id: 'suspended', label: `Ditangguhkan (${partners.filter((p) => p.status === 'suspended').length})` },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setPartnerStatusFilter(f.id)}
+                className={`min-h-[36px] px-3.5 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer tabular-nums transition-colors ${
+                  partnerStatusFilter === f.id
+                    ? f.id === 'pending'
+                      ? 'bg-amber-600 text-white'
+                      : 'bg-teal-700 text-white'
+                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            {filteredPartners.length === 0 ? (
+              <div className="p-10 text-center text-sm text-slate-600">
+                Belum ada toko Mitra pada filter ini.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {filteredPartners.map((p) => {
+                  const itemCount = vehicles.filter((v) => v.ownerId === p.uid).length;
+                  const statusMeta: Record<PartnerStoreStatus, { label: string; className: string }> = {
+                    pending: { label: 'Menunggu Verifikasi', className: 'text-amber-700' },
+                    active: { label: 'Aktif · Terverifikasi', className: 'text-teal-700' },
+                    rejected: { label: 'Ditolak', className: 'text-red-700' },
+                    suspended: { label: 'Ditangguhkan', className: 'text-red-700' },
+                  };
+                  const meta = statusMeta[p.status] || statusMeta.pending;
+                  const waMessage =
+                    p.status === 'pending'
+                      ? `Halo ${p.storeName}, kami dari Admin SewaKlikAja Manado sedang meninjau verifikasi pendaftaran & KTP toko Anda.`
+                      : p.status === 'rejected'
+                        ? `Halo ${p.storeName}, pendaftaran mitra SewaKlikAja Anda memerlukan perbaikan KTP: ${p.rejectionReason || 'mohon unggah ulang foto KTP yang jelas.'}`
+                        : `Halo ${p.storeName}, kami dari Admin SewaKlikAja Manado.`;
+
+                  return (
+                    <div
+                      key={p.uid}
+                      className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                    >
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <p className="text-base font-bold text-slate-900">{p.storeName}</p>
+                          <span className={`text-xs font-semibold inline-flex items-center gap-1 ${meta.className}`}>
+                            {p.status === 'pending' && <Clock className="w-3.5 h-3.5" />}
+                            {p.status === 'active' && <CheckCircle2 className="w-3.5 h-3.5" />}
+                            {(p.status === 'rejected' || p.status === 'suspended') && (
+                              <XCircle className="w-3.5 h-3.5" />
+                            )}
+                            {meta.label}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 line-clamp-2 max-w-xl">
+                          {p.description}
+                        </p>
+                        <p className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+                          <span>{itemCount} barang tayang</span>
+                          <span>·</span>
+                          <span className="font-mono">{p.whatsappPhone}</span>
+                          <span>·</span>
+                          <a
+                            href={`https://www.google.com/maps?q=${p.locationLat},${p.locationLng}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-teal-700 hover:underline"
+                          >
+                            {p.locationLabel || 'Lihat Maps'}
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </p>
+                        {p.termsVersion && (
+                          <p className="text-[11px] text-slate-500 tabular-nums">
+                            Kebijakan {p.termsVersion}
+                            {p.termsAcceptedAt ? ` · Disetujui ${formatDateTime(p.termsAcceptedAt)}` : ''}
+                          </p>
+                        )}
+                        {p.status === 'rejected' && p.rejectionReason && (
+                          <p className="text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5 max-w-xl">
+                            Alasan penolakan: {p.rejectionReason}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void handleViewPartnerKtp(p)}
+                          className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 cursor-pointer"
                         >
-                          · {p.status === 'active' ? 'Aktif' : 'Ditangguhkan'}
-                        </span>
-                      </p>
-                      <p className="text-xs text-slate-600 line-clamp-2 max-w-xl">
-                        {p.description}
-                      </p>
-                      <p className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
-                        <span>{itemCount} barang tayang</span>
-                        <span>·</span>
-                        <span className="font-mono">{p.whatsappPhone}</span>
-                        <span>·</span>
+                          <Eye className="w-3.5 h-3.5" />
+                          Lihat KTP
+                        </button>
+
+                        {p.status === 'pending' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await adminSetPartnerStatus(p.uid, 'active', { adminUid });
+                                await onRefreshPartners();
+                                setFeedback(`Toko ${p.storeName} disetujui dan kini aktif menayangkan barang.`);
+                              }}
+                              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              Setujui &amp; Aktifkan
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRejectTarget(p);
+                                setRejectReason(p.rejectionReason || '');
+                              }}
+                              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 cursor-pointer"
+                            >
+                              <XCircle className="w-3.5 h-3.5" />
+                              Tolak
+                            </button>
+                          </>
+                        )}
+
                         <a
-                          href={`https://www.google.com/maps?q=${p.locationLat},${p.locationLng}`}
+                          href={buildWhatsappUrl(p.whatsappPhone, waMessage)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-teal-700 hover:underline"
+                          className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800"
                         >
-                          {p.locationLabel || 'Lihat Maps'}
-                          <ExternalLink className="w-3 h-3" />
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          WA Mitra
                         </a>
-                      </p>
+
+                        <select
+                          value={p.status}
+                          aria-label={`Ubah status ${p.storeName}`}
+                          onChange={async (e) => {
+                            const next = e.target.value as PartnerStoreStatus;
+                            if (next === 'rejected') {
+                              setRejectTarget(p);
+                              setRejectReason(p.rejectionReason || '');
+                              return;
+                            }
+                            await adminSetPartnerStatus(p.uid, next, { adminUid });
+                            await onRefreshPartners();
+                            setFeedback(
+                              `Status toko ${p.storeName} diubah menjadi ${statusMeta[next].label}.`
+                            );
+                          }}
+                          className="min-h-[38px] px-2.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg"
+                        >
+                          <option value="pending">Menunggu</option>
+                          <option value="active">Aktif</option>
+                          <option value="rejected">Tolak</option>
+                          <option value="suspended">Tangguhkan</option>
+                        </select>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <a
-                        href={buildWhatsappUrl(
-                          p.whatsappPhone,
-                          `Halo ${p.storeName}, kami dari Admin SewaKlikAja Manado.`
-                        )}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        WA Mitra
-                      </a>
-                      <select
-                        value={p.status}
-                        onChange={async (e) => {
-                          const next = e.target.value as 'active' | 'suspended';
-                          await adminSetPartnerStatus(p.uid, next);
-                          await onRefreshPartners();
-                          setFeedback(`Status toko ${p.storeName} diubah menjadi ${next === 'active' ? 'Aktif' : 'Ditangguhkan'}.`);
-                        }}
-                        className="min-h-[38px] px-2.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg"
-                      >
-                        <option value="active">Aktif</option>
-                        <option value="suspended">Tangguhkan</option>
-                      </select>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -1974,6 +2175,116 @@ export const AdminView: React.FC<AdminViewProps> = ({
               />
             )}
           </div>
+        </div>
+      )}
+
+      {/* Partner KTP Viewer Modal */}
+      {partnerKtpModal && (
+        <div
+          className="fixed inset-0 z-[9999] bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-3 pb-20 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Foto KTP Mitra"
+        >
+          <div className="bg-white w-full max-w-md max-h-[82vh] sm:max-h-[88vh] overflow-y-auto rounded-2xl sm:rounded-xl border border-slate-200 p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-display text-base font-bold text-slate-900">
+                  Identitas Pemilik ({partnerKtpModal.type || 'KTP'})
+                </h3>
+                <p className="text-xs text-slate-500 font-mono">
+                  {partnerKtpModal.storeName} · {partnerKtpModal.whatsappPhone}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPartnerKtpModal(null)}
+                aria-label="Tutup foto KTP mitra"
+                className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            {partnerKtpModal.loading ? (
+              <div className="py-12 flex items-center justify-center gap-2 text-sm text-slate-500">
+                <Loader2 className="w-5 h-5 animate-spin text-teal-700" />
+                Memuat dokumen privat mitra...
+              </div>
+            ) : partnerKtpModal.error ? (
+              <p className="text-sm text-slate-600 text-center py-6">{partnerKtpModal.error}</p>
+            ) : (
+              <img
+                src={partnerKtpModal.image}
+                alt={`Identitas ${partnerKtpModal.type} ${partnerKtpModal.storeName}`}
+                className="w-full rounded-lg border border-slate-200 object-contain max-h-80 bg-slate-50"
+              />
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Reject Partner Reason Modal */}
+      {rejectTarget && (
+        <div
+          className="fixed inset-0 z-[9999] bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-3 pb-20 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tolak Pendaftaran Mitra"
+        >
+          <form
+            onSubmit={handleConfirmRejectPartner}
+            className="bg-white w-full sm:max-w-md max-h-[82vh] sm:max-h-[88vh] overflow-y-auto rounded-2xl sm:rounded-xl border border-slate-200 p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-display text-base font-bold text-slate-900">
+                  Tolak Pendaftaran Mitra
+                </h3>
+                <p className="text-xs text-slate-500">{rejectTarget.storeName}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRejectTarget(null)}
+                aria-label="Tutup"
+                className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <label className="block text-sm space-y-1.5">
+              <span className="block text-xs font-medium text-slate-700">
+                Alasan penolakan (ditampilkan ke mitra agar dapat memperbaiki KTP)
+              </span>
+              <textarea
+                required
+                rows={3}
+                maxLength={300}
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="Contoh: Foto KTP buram atau terpotong. Mohon unggah ulang dengan pencahayaan jelas."
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </label>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setRejectTarget(null)}
+                className="min-h-[42px] px-4 py-2 text-sm text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={rejectBusy}
+                className="min-h-[42px] px-5 py-2 text-sm font-semibold text-white bg-red-700 rounded-lg hover:bg-red-800 inline-flex items-center gap-2 disabled:opacity-60 cursor-pointer"
+              >
+                {rejectBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+                Tolak &amp; Simpan Alasan
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
