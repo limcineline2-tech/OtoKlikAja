@@ -327,7 +327,7 @@ export const LocationMapPicker: React.FC<LocationMapPickerProps> = ({
             </span>
             <input
               type="number"
-              step="0.00001"
+              step="any"
               value={safeLat}
               onChange={(e) => {
                 const val = Number(e.target.value);
@@ -345,7 +345,7 @@ export const LocationMapPicker: React.FC<LocationMapPickerProps> = ({
             </span>
             <input
               type="number"
-              step="0.00001"
+              step="any"
               value={safeLng}
               onChange={(e) => {
                 const val = Number(e.target.value);

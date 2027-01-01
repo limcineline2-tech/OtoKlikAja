@@ -375,7 +375,18 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   const handleSaveItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!itemName.trim()) return;
+    if (itemName.trim().length < 2) {
+      setItemFormError('Nama alat / barang minimal 2 karakter.');
+      return;
+    }
+    if (itemBrand.trim().length > 0 && itemBrand.trim().length < 2) {
+      setItemFormError('Merek barang minimal 2 karakter (atau kosongkan).');
+      return;
+    }
+    if (itemSku.trim().length > 0 && itemSku.trim().length < 3) {
+      setItemFormError('Kode / Plat nomor minimal 3 karakter (atau kosongkan).');
+      return;
+    }
     if (uploadingSlot !== null) {
       setItemFormError('Mohon tunggu proses kompresi foto selesai.');
       return;
@@ -492,8 +503,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const handleSaveRates = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingRateItem) return;
-    const nextDaily = Number(editDailyRate);
-    const nextDelivery = Number(editDeliveryFee);
+    const nextDaily = parseRupiahInput(editDailyRate);
+    const nextDelivery = parseRupiahInput(editDeliveryFee);
     if (!Number.isFinite(nextDaily) || nextDaily <= 0 || nextDaily > 100000000) {
       setEditRateError('Masukkan tarif sewa per hari yang valid (Rp 1 – Rp 100.000.000).');
       return;
@@ -1665,6 +1676,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
           aria-label="Tambah Alat atau Barang Sewa Baru"
         >
           <form
+            noValidate
             onSubmit={handleSaveItem}
             className="bg-white w-full sm:max-w-2xl max-h-[82vh] sm:max-h-[88vh] rounded-2xl sm:rounded-xl border border-slate-200 flex flex-col overflow-hidden shadow-2xl"
           >
@@ -1790,9 +1802,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   required
                   type="text"
                   inputMode="numeric"
+                  autoComplete="off"
                   value={itemRate}
                   onChange={(e) => setItemRate(sanitizeDigitsInput(e.target.value).slice(0, 9))}
-                  placeholder="Contoh: 150000"
+                  placeholder="Contoh: 200000"
                   className="w-full min-h-[40px] px-3 py-2 font-mono tabular-nums border border-slate-200 rounded-lg"
                 />
                 <span className="block text-[11px] font-medium text-teal-700 tabular-nums mt-1">
@@ -2031,29 +2044,34 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 </div>
               </div>
 
-              {itemFormError && (
-                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                  {itemFormError}
-                </p>
-              )}
             </div>
             </div>
 
-            <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-t border-slate-200 bg-white flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setShowItemModal(false)}
-                className="w-full sm:w-auto min-h-[42px] px-4 py-2 text-sm text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={savingItem}
-                className="w-full sm:w-auto min-h-[44px] px-5 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 cursor-pointer disabled:opacity-60"
-              >
-                {savingItem ? 'Menyimpan...' : 'Simpan Barang'}
-              </button>
+            <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-t border-slate-200 bg-white space-y-2.5 shrink-0">
+              {itemFormError && (
+                <p
+                  role="alert"
+                  className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+                >
+                  {itemFormError}
+                </p>
+              )}
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowItemModal(false)}
+                  className="w-full sm:w-auto min-h-[42px] px-4 py-2 text-sm text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingItem}
+                  className="w-full sm:w-auto min-h-[44px] px-5 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 cursor-pointer disabled:opacity-60"
+                >
+                  {savingItem ? 'Menyimpan...' : 'Simpan Barang'}
+                </button>
+              </div>
             </div>
           </form>
         </div>
@@ -2068,6 +2086,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
           aria-label="Ubah Tarif Barang"
         >
           <form
+            noValidate
             onSubmit={handleSaveRates}
             className="bg-white w-full sm:max-w-md max-h-[82vh] sm:max-h-[88vh] overflow-y-auto rounded-2xl sm:rounded-xl border border-slate-200 p-5 space-y-4 shadow-2xl"
           >
