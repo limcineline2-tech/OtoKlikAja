@@ -18,6 +18,7 @@ import {
   Booking,
   ID_CARD_TYPES,
   IdCardType,
+  PartnerStore,
   PAYMENT_METHOD_LABELS,
   PaymentMethod,
   Vehicle,
@@ -33,9 +34,11 @@ import {
 } from '../utils/whatsapp';
 import { createBookingWithTrackingAndWA } from '../services/firestoreService';
 import { VehicleImage } from './VehicleImage';
+import { OwnerLocationMap, resolveOwnerLocation } from './OwnerLocationMap';
 
 interface BookingModalProps {
   vehicle: Vehicle;
+  partnerStore?: PartnerStore | null;
   bookedSlots: BookedSlot[];
   platformFeeRate: number;
   initialStartDate: string;
@@ -160,6 +163,7 @@ const QrisPaymentCard: React.FC<{
 
 export const BookingModal: React.FC<BookingModalProps> = ({
   vehicle,
+  partnerStore = null,
   bookedSlots,
   platformFeeRate,
   initialStartDate,
@@ -237,6 +241,21 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     [vehicle.id, vehicle.stock, startDate, endDate, quantity, bookedSlots]
   );
 
+  const ownerLocation = useMemo(
+    () =>
+      resolveOwnerLocation({
+        ownerName: vehicle.ownerName,
+        vehicleLabel: vehicle.locationLabel,
+        vehicleLat: vehicle.locationLat,
+        vehicleLng: vehicle.locationLng,
+        partnerStoreName: partnerStore?.storeName,
+        partnerLabel: partnerStore?.locationLabel,
+        partnerLat: partnerStore?.locationLat,
+        partnerLng: partnerStore?.locationLng,
+      }),
+    [vehicle, partnerStore]
+  );
+
   const basePrice = vehicle.dailyRate * days * quantity;
   const deliveryFee = useDelivery ? vehicle.driverFeePerDay : 0;
   const protectionFee = includeProtection ? PROTECTION_PER_DAY * days * quantity : 0;
@@ -252,6 +271,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     `Periode: ${formatShortDate(startDate)} – ${formatShortDate(endDate)} (${days} hari)`,
     `Serah Terima: ${useDelivery ? 'Antar ke Lokasi' : 'Ambil Sendiri'}`,
     `Alamat: ${pickupLocation || '-'}`,
+    `Lokasi Pemilik (Maps): ${ownerLocation.mapsUrl}`,
     `Catatan Lokasi: ${dropoffLocation || '-'}`,
     `Jaminan: ${idCardImage ? `${idCardType} (sudah diunggah)` : 'Diserahkan saat serah terima'}`,
     `Metode: ${PAYMENT_METHOD_LABELS[paymentMethod].label}`,
@@ -451,6 +471,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </div>
               </div>
 
+              <OwnerLocationMap location={ownerLocation} />
+
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="font-display text-sm font-semibold text-slate-900">
@@ -582,6 +604,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </div>
               )}
 
+              <OwnerLocationMap location={ownerLocation} compact />
+
               <div className="text-center">
                 <a
                   href={buildWhatsappUrl(ADMIN_WHATSAPP_NUMBER, prePaymentWaMessage)}
@@ -630,6 +654,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   </p>
                 </div>
               </div>
+
+              {/* Owner Location & Google Maps Preview */}
+              <OwnerLocationMap
+                location={ownerLocation}
+                onUseAddress={
+                  !useDelivery
+                    ? () => setPickupLocation(`Ambil di ${ownerLocation.ownerName} - ${ownerLocation.label}`)
+                    : undefined
+                }
+              />
 
               {/* Customer & Rental Form */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

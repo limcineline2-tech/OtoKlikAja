@@ -6,6 +6,15 @@ export function formatIDR(amount: number): string {
   }).format(amount);
 }
 
+export function sanitizeDigitsInput(raw: string): string {
+  return raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+}
+
+export function parseRupiahInput(raw: string): number {
+  const digits = raw.replace(/\D/g, '');
+  return digits ? Number(digits) : 0;
+}
+
 export function formatShortDate(isoDate: string): string {
   if (!isoDate) return '-';
   const parsed = new Date(`${isoDate}T00:00:00`);

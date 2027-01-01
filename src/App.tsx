@@ -773,6 +773,11 @@ function MainApp() {
       {bookingVehicle && (
         <BookingModal
           vehicle={bookingVehicle}
+          partnerStore={
+            bookingVehicle.ownerId
+              ? partners.find((p) => p.uid === bookingVehicle.ownerId) || null
+              : null
+          }
           bookedSlots={bookedSlots}
           platformFeeRate={platformFeeRate}
           initialStartDate={startDate}

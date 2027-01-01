@@ -63,6 +63,8 @@ import {
   formatIDR,
   formatShortDate,
   getTodayISO,
+  parseRupiahInput,
+  sanitizeDigitsInput,
   sanitizeId,
 } from '../utils/format';
 import { buildWhatsappUrl, WHATSAPP_TYPE_LABELS } from '../utils/whatsapp';
@@ -207,14 +209,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [itemSku, setItemSku] = useState('OKA-001');
   const [itemCategory, setItemCategory] = useState<VehicleCategory>('Kamera & Studio');
   const [itemCondition, setItemCondition] = useState<ItemCondition>('Sangat Baik');
-  const [itemStock, setItemStock] = useState(1);
+  const [itemStock, setItemStock] = useState('1');
   const [itemOwnerName, setItemOwnerName] = useState('SewaKlikAja Manado');
   const [itemLocationLabel, setItemLocationLabel] = useState(MANADO_DEFAULT_ROUTE.pickup.label);
   const [itemLocationLat, setItemLocationLat] = useState(MANADO_DEFAULT_ROUTE.pickup.lat);
   const [itemLocationLng, setItemLocationLng] = useState(MANADO_DEFAULT_ROUTE.pickup.lng);
-  const [itemRate, setItemRate] = useState(150000);
-  const [itemDeliveryFee, setItemDeliveryFee] = useState(25000);
-  const [itemDeposit, setItemDeposit] = useState(200000);
+  const [itemRate, setItemRate] = useState('150000');
+  const [itemDeliveryFee, setItemDeliveryFee] = useState('25000');
+  const [itemDeposit, setItemDeposit] = useState('200000');
   const [itemDesc, setItemDesc] = useState('Unit bersih, terawat, dan siap pakai lengkap dengan aksesoris utama.');
   const [itemPhotos, setItemPhotos] = useState<string[]>(['', '', '', '']);
   const [itemPhotoSizes, setItemPhotoSizes] = useState<(number | null)[]>([null, null, null, null]);
@@ -234,11 +236,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
     setItemSku(`OKA-${String(Date.now()).slice(-4)}`);
     setItemCategory('Kamera & Studio');
     setItemCondition('Sangat Baik');
-    setItemStock(1);
+    setItemStock('1');
     setItemOwnerName('SewaKlikAja Manado');
-    setItemRate(150000);
-    setItemDeliveryFee(25000);
-    setItemDeposit(200000);
+    setItemRate('150000');
+    setItemDeliveryFee('25000');
+    setItemDeposit('200000');
     setItemDesc('Unit bersih, terawat, dan siap pakai lengkap dengan aksesoris utama.');
     setItemPhotos([GALLERY_PRESETS[0].url, '', '', '']);
     setItemPhotoSizes([null, null, null, null]);
@@ -401,6 +403,28 @@ export const AdminView: React.FC<AdminViewProps> = ({
       return;
     }
 
+    const parsedRate = parseRupiahInput(itemRate);
+    const parsedDelivery = parseRupiahInput(itemDeliveryFee);
+    const parsedDeposit = parseRupiahInput(itemDeposit);
+    const parsedStock = itemStock.trim() === '' ? 1 : parseRupiahInput(itemStock);
+
+    if (!Number.isFinite(parsedRate) || parsedRate < 1 || parsedRate > 100_000_000) {
+      setItemFormError('Masukkan tarif sewa per hari yang valid (Rp 1 – Rp 100.000.000).');
+      return;
+    }
+    if (!Number.isFinite(parsedDelivery) || parsedDelivery < 0 || parsedDelivery > 20_000_000) {
+      setItemFormError('Masukkan biaya antar yang valid (Rp 0 – Rp 20.000.000).');
+      return;
+    }
+    if (!Number.isFinite(parsedDeposit) || parsedDeposit < 0 || parsedDeposit > 100_000_000) {
+      setItemFormError('Masukkan deposit jaminan yang valid (Rp 0 – Rp 100.000.000).');
+      return;
+    }
+    if (!Number.isFinite(parsedStock) || parsedStock < 0 || parsedStock > 999) {
+      setItemFormError('Masukkan jumlah stok antara 0 sampai 999 unit.');
+      return;
+    }
+
     setSavingItem(true);
     try {
       const uniquePhotos = Array.from(new Set(rawPhotos)).slice(0, 4);
@@ -424,8 +448,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
           locationLat: itemLocationLat,
           locationLng: itemLocationLng,
           condition: itemCondition,
-          stock: Math.max(0, Math.min(999, Number(itemStock) || 1)),
-          deposit: Math.max(0, Number(itemDeposit) || 0),
+          stock: parsedStock,
+          deposit: parsedDeposit,
           ownerName: itemOwnerName.trim() || 'SewaKlikAja Manado',
           transmission: 'Otomatis',
           seats: 1,
@@ -433,8 +457,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
           fuel: 'Listrik',
           year: 2026,
           plateNumber: itemSku.trim() || 'OKA-ITEM',
-          dailyRate: Math.max(1000, Number(itemRate) || 100000),
-          driverFeePerDay: Math.max(0, Number(itemDeliveryFee) || 0),
+          dailyRate: parsedRate,
+          driverFeePerDay: parsedDelivery,
           status: 'available',
           imageUrl: primaryImage,
           imageUrls: finalGallery,
@@ -1740,11 +1764,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 <span className="text-xs font-medium text-slate-700 block mb-1">Stok Unit</span>
                 <input
                   required
-                  type="number"
-                  min={0}
-                  max={999}
+                  type="text"
+                  inputMode="numeric"
                   value={itemStock}
-                  onChange={(e) => setItemStock(Number(e.target.value))}
+                  onChange={(e) => setItemStock(sanitizeDigitsInput(e.target.value).slice(0, 3))}
+                  placeholder="1"
                   className="w-full min-h-[40px] px-3 py-2 tabular-nums border border-slate-200 rounded-lg"
                 />
               </label>
@@ -1764,38 +1788,52 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 <span className="text-xs font-medium text-slate-700 block mb-1">Tarif Sewa / Hari (Rp)</span>
                 <input
                   required
-                  type="number"
-                  min={1000}
-                  step={5000}
+                  type="text"
+                  inputMode="numeric"
                   value={itemRate}
-                  onChange={(e) => setItemRate(Number(e.target.value))}
-                  className="w-full min-h-[40px] px-3 py-2 tabular-nums border border-slate-200 rounded-lg"
+                  onChange={(e) => setItemRate(sanitizeDigitsInput(e.target.value).slice(0, 9))}
+                  placeholder="Contoh: 150000"
+                  className="w-full min-h-[40px] px-3 py-2 font-mono tabular-nums border border-slate-200 rounded-lg"
                 />
+                <span className="block text-[11px] font-medium text-teal-700 tabular-nums mt-1">
+                  {parseRupiahInput(itemRate) > 0
+                    ? `${formatIDR(parseRupiahInput(itemRate))} / hari`
+                    : 'Masukkan angka tanpa spasi (bebas nominal)'}
+                </span>
               </label>
 
               <label className="block">
                 <span className="text-xs font-medium text-slate-700 block mb-1">Biaya Antar (Rp)</span>
                 <input
-                  required
-                  type="number"
-                  min={0}
-                  step={5000}
+                  type="text"
+                  inputMode="numeric"
                   value={itemDeliveryFee}
-                  onChange={(e) => setItemDeliveryFee(Number(e.target.value))}
-                  className="w-full min-h-[40px] px-3 py-2 tabular-nums border border-slate-200 rounded-lg"
+                  onChange={(e) => setItemDeliveryFee(sanitizeDigitsInput(e.target.value).slice(0, 8))}
+                  placeholder="0"
+                  className="w-full min-h-[40px] px-3 py-2 font-mono tabular-nums border border-slate-200 rounded-lg"
                 />
+                <span className="block text-[11px] text-slate-500 tabular-nums mt-1">
+                  {parseRupiahInput(itemDeliveryFee) > 0
+                    ? formatIDR(parseRupiahInput(itemDeliveryFee))
+                    : 'Gratis antar (Rp 0)'}
+                </span>
               </label>
 
               <label className="sm:col-span-2 block">
                 <span className="text-xs font-medium text-slate-700 block mb-1">Uang Jaminan / Deposit (Rp)</span>
                 <input
-                  type="number"
-                  min={0}
-                  step={10000}
+                  type="text"
+                  inputMode="numeric"
                   value={itemDeposit}
-                  onChange={(e) => setItemDeposit(Number(e.target.value))}
-                  className="w-full min-h-[40px] px-3 py-2 tabular-nums border border-slate-200 rounded-lg"
+                  onChange={(e) => setItemDeposit(sanitizeDigitsInput(e.target.value).slice(0, 9))}
+                  placeholder="0"
+                  className="w-full min-h-[40px] px-3 py-2 font-mono tabular-nums border border-slate-200 rounded-lg"
                 />
+                <span className="block text-[11px] text-slate-500 tabular-nums mt-1">
+                  {parseRupiahInput(itemDeposit) > 0
+                    ? formatIDR(parseRupiahInput(itemDeposit))
+                    : 'Tanpa deposit (Rp 0)'}
+                </span>
               </label>
 
               <label className="sm:col-span-2 block">
@@ -2060,16 +2098,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 </span>
                 <input
                   required
-                  type="number"
-                  min={1000}
-                  max={100000000}
-                  step={1000}
+                  type="text"
+                  inputMode="numeric"
                   value={editDailyRate}
-                  onChange={(e) => setEditDailyRate(e.target.value)}
+                  onChange={(e) => setEditDailyRate(sanitizeDigitsInput(e.target.value).slice(0, 9))}
                   className="w-full min-h-[44px] px-3 py-2 font-mono tabular-nums text-base font-semibold border border-slate-300 rounded-lg"
                 />
                 <span className="block text-xs text-teal-700 font-medium tabular-nums mt-1">
-                  Tampilan harga: {formatIDR(Number(editDailyRate) || 0)} / hari
+                  Tampilan harga: {formatIDR(parseRupiahInput(editDailyRate))} / hari
                 </span>
                 <div className="flex flex-wrap gap-1.5 mt-2">
                   {[-25000, 25000, 50000, 100000].map((delta) => (
@@ -2078,7 +2114,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       type="button"
                       onClick={() =>
                         setEditDailyRate(
-                          String(Math.max(10000, (Number(editDailyRate) || 0) + delta))
+                          String(Math.max(1000, parseRupiahInput(editDailyRate) + delta))
                         )
                       }
                       className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 rounded-md hover:bg-slate-200 tabular-nums cursor-pointer"
@@ -2094,17 +2130,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   Biaya Antar (Rp)
                 </span>
                 <input
-                  required
-                  type="number"
-                  min={0}
-                  max={20000000}
-                  step={1000}
+                  type="text"
+                  inputMode="numeric"
                   value={editDeliveryFee}
-                  onChange={(e) => setEditDeliveryFee(e.target.value)}
+                  onChange={(e) => setEditDeliveryFee(sanitizeDigitsInput(e.target.value).slice(0, 8))}
                   className="w-full min-h-[44px] px-3 py-2 font-mono tabular-nums text-base font-semibold border border-slate-300 rounded-lg"
                 />
                 <span className="block text-xs text-slate-600 tabular-nums mt-1">
-                  Tampilan biaya antar: {formatIDR(Number(editDeliveryFee) || 0)}
+                  Tampilan biaya antar: {formatIDR(parseRupiahInput(editDeliveryFee))}
                 </span>
               </label>
 

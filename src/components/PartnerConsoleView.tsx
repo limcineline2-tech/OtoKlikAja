@@ -46,6 +46,8 @@ import {
   formatIDR,
   formatShortDate,
   getTodayISO,
+  parseRupiahInput,
+  sanitizeDigitsInput,
   sanitizeId,
 } from '../utils/format';
 import { compressImageFile, MAX_IMAGE_DATA_LENGTH } from '../utils/imageUpload';
@@ -121,10 +123,10 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
   const [itemSku, setItemSku] = useState('');
   const [itemCategory, setItemCategory] = useState<VehicleCategory>('Kamera & Studio');
   const [itemCondition, setItemCondition] = useState<ItemCondition>('Sangat Baik');
-  const [itemStock, setItemStock] = useState(1);
-  const [itemRate, setItemRate] = useState(150000);
-  const [itemDeliveryFee, setItemDeliveryFee] = useState(25000);
-  const [itemDeposit, setItemDeposit] = useState(200000);
+  const [itemStock, setItemStock] = useState('1');
+  const [itemRate, setItemRate] = useState('150000');
+  const [itemDeliveryFee, setItemDeliveryFee] = useState('25000');
+  const [itemDeposit, setItemDeposit] = useState('200000');
   const [itemDesc, setItemDesc] = useState('Kondisi terawat, siap pakai lengkap aksesoris.');
   const [itemLocationLabel, setItemLocationLabel] = useState(
     partnerStore?.locationLabel || MANADO_DEFAULT_ROUTE.pickup.label
@@ -274,10 +276,10 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
     setItemSku(`MTR-${String(Date.now()).slice(-4)}`);
     setItemCategory('Kamera & Studio');
     setItemCondition('Sangat Baik');
-    setItemStock(1);
-    setItemRate(150000);
-    setItemDeliveryFee(25000);
-    setItemDeposit(200000);
+    setItemStock('1');
+    setItemRate('150000');
+    setItemDeliveryFee('25000');
+    setItemDeposit('200000');
     setItemDesc('Unit bersih, terawat, dan siap pakai lengkap dengan aksesoris utama.');
     setItemLocationLabel(partnerStore?.locationLabel || MANADO_DEFAULT_ROUTE.pickup.label);
     setItemLocationLat(partnerStore?.locationLat || MANADO_DEFAULT_ROUTE.pickup.lat);
@@ -299,10 +301,10 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
     setItemSku(item.plateNumber);
     setItemCategory(item.category);
     setItemCondition(item.condition || 'Sangat Baik');
-    setItemStock(item.stock ?? 1);
-    setItemRate(item.dailyRate);
-    setItemDeliveryFee(item.driverFeePerDay);
-    setItemDeposit(item.deposit ?? 0);
+    setItemStock(String(item.stock ?? 1));
+    setItemRate(String(Math.round(item.dailyRate)));
+    setItemDeliveryFee(String(Math.round(item.driverFeePerDay)));
+    setItemDeposit(String(Math.round(item.deposit ?? 0)));
     setItemDesc(item.description);
     setItemLocationLabel(item.locationLabel || partnerStore?.locationLabel || MANADO_DEFAULT_ROUTE.pickup.label);
     setItemLocationLat(item.locationLat ?? partnerStore?.locationLat ?? MANADO_DEFAULT_ROUTE.pickup.lat);
@@ -357,6 +359,28 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
       return;
     }
 
+    const parsedRate = parseRupiahInput(itemRate);
+    const parsedDelivery = parseRupiahInput(itemDeliveryFee);
+    const parsedDeposit = parseRupiahInput(itemDeposit);
+    const parsedStock = itemStock.trim() === '' ? 1 : parseRupiahInput(itemStock);
+
+    if (!Number.isFinite(parsedRate) || parsedRate < 1 || parsedRate > 100_000_000) {
+      setItemFormError('Masukkan tarif sewa per hari yang valid (Rp 1 – Rp 100.000.000).');
+      return;
+    }
+    if (!Number.isFinite(parsedDelivery) || parsedDelivery < 0 || parsedDelivery > 20_000_000) {
+      setItemFormError('Masukkan biaya antar yang valid (Rp 0 – Rp 20.000.000).');
+      return;
+    }
+    if (!Number.isFinite(parsedDeposit) || parsedDeposit < 0 || parsedDeposit > 100_000_000) {
+      setItemFormError('Masukkan deposit jaminan yang valid (Rp 0 – Rp 100.000.000).');
+      return;
+    }
+    if (!Number.isFinite(parsedStock) || parsedStock < 0 || parsedStock > 999) {
+      setItemFormError('Masukkan jumlah stok antara 0 sampai 999 unit.');
+      return;
+    }
+
     setSavingItem(true);
     try {
       const uniquePhotos = Array.from(new Set(rawPhotos)).slice(0, 4);
@@ -378,8 +402,8 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
           locationLat: itemLocationLat,
           locationLng: itemLocationLng,
           condition: itemCondition,
-          stock: Math.max(0, Math.min(999, Number(itemStock) || 1)),
-          deposit: Math.max(0, Number(itemDeposit) || 0),
+          stock: parsedStock,
+          deposit: parsedDeposit,
           ownerName: partnerStore?.storeName || userProfile.storeName || userProfile.displayName,
           ownerId: partnerUid,
           transmission: 'Otomatis',
@@ -388,8 +412,8 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
           fuel: 'Listrik',
           year: 2026,
           plateNumber: itemSku.trim() || 'MTR-ITEM',
-          dailyRate: Math.max(1000, Number(itemRate) || 100000),
-          driverFeePerDay: Math.max(0, Number(itemDeliveryFee) || 0),
+          dailyRate: parsedRate,
+          driverFeePerDay: parsedDelivery,
           status: editingItem ? editingItem.status : 'available',
           imageUrl: primary,
           imageUrls: gallery,
@@ -1380,11 +1404,11 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
                 <span className="text-xs font-medium text-slate-700 block mb-1">Stok Unit</span>
                 <input
                   required
-                  type="number"
-                  min={0}
-                  max={999}
+                  type="text"
+                  inputMode="numeric"
                   value={itemStock}
-                  onChange={(e) => setItemStock(Number(e.target.value))}
+                  onChange={(e) => setItemStock(sanitizeDigitsInput(e.target.value).slice(0, 3))}
+                  placeholder="1"
                   className="w-full min-h-[40px] px-3 tabular-nums border border-slate-200 rounded-lg"
                 />
               </label>
@@ -1392,36 +1416,50 @@ export const PartnerConsoleView: React.FC<PartnerConsoleViewProps> = ({
                 <span className="text-xs font-medium text-slate-700 block mb-1">Tarif Sewa / Hari (Rp)</span>
                 <input
                   required
-                  type="number"
-                  min={1000}
-                  step={5000}
+                  type="text"
+                  inputMode="numeric"
                   value={itemRate}
-                  onChange={(e) => setItemRate(Number(e.target.value))}
-                  className="w-full min-h-[40px] px-3 tabular-nums border border-slate-200 rounded-lg"
+                  onChange={(e) => setItemRate(sanitizeDigitsInput(e.target.value).slice(0, 9))}
+                  placeholder="Contoh: 150000"
+                  className="w-full min-h-[40px] px-3 font-mono tabular-nums border border-slate-200 rounded-lg"
                 />
+                <span className="block text-[11px] font-medium text-teal-700 tabular-nums mt-1">
+                  {parseRupiahInput(itemRate) > 0
+                    ? `${formatIDR(parseRupiahInput(itemRate))} / hari`
+                    : 'Masukkan angka tanpa spasi (bebas nominal)'}
+                </span>
               </label>
               <label className="block">
                 <span className="text-xs font-medium text-slate-700 block mb-1">Biaya Antar (Rp)</span>
                 <input
-                  required
-                  type="number"
-                  min={0}
-                  step={5000}
+                  type="text"
+                  inputMode="numeric"
                   value={itemDeliveryFee}
-                  onChange={(e) => setItemDeliveryFee(Number(e.target.value))}
-                  className="w-full min-h-[40px] px-3 tabular-nums border border-slate-200 rounded-lg"
+                  onChange={(e) => setItemDeliveryFee(sanitizeDigitsInput(e.target.value).slice(0, 8))}
+                  placeholder="0"
+                  className="w-full min-h-[40px] px-3 font-mono tabular-nums border border-slate-200 rounded-lg"
                 />
+                <span className="block text-[11px] text-slate-500 tabular-nums mt-1">
+                  {parseRupiahInput(itemDeliveryFee) > 0
+                    ? formatIDR(parseRupiahInput(itemDeliveryFee))
+                    : 'Gratis antar (Rp 0)'}
+                </span>
               </label>
               <label className="block">
                 <span className="text-xs font-medium text-slate-700 block mb-1">Deposit Jaminan (Rp)</span>
                 <input
-                  type="number"
-                  min={0}
-                  step={10000}
+                  type="text"
+                  inputMode="numeric"
                   value={itemDeposit}
-                  onChange={(e) => setItemDeposit(Number(e.target.value))}
-                  className="w-full min-h-[40px] px-3 tabular-nums border border-slate-200 rounded-lg"
+                  onChange={(e) => setItemDeposit(sanitizeDigitsInput(e.target.value).slice(0, 9))}
+                  placeholder="0"
+                  className="w-full min-h-[40px] px-3 font-mono tabular-nums border border-slate-200 rounded-lg"
                 />
+                <span className="block text-[11px] text-slate-500 tabular-nums mt-1">
+                  {parseRupiahInput(itemDeposit) > 0
+                    ? formatIDR(parseRupiahInput(itemDeposit))
+                    : 'Tanpa deposit (Rp 0)'}
+                </span>
               </label>
               <label className="sm:col-span-2 block">
                 <span className="text-xs font-medium text-slate-700 block mb-1">Deskripsi &amp; Kelengkapan</span>
